@@ -3,147 +3,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 
 void main() {
-  group('pageTarget（ページ送りの行き先）', () {
-    test('1ページ進む・戻る', () {
-      expect(pageTarget(from: 2, direction: 1, pageCount: 5), 3);
-      expect(pageTarget(from: 2, direction: -1, pageCount: 5), 1);
-    });
-
-    test('端では動けない', () {
-      expect(pageTarget(from: 0, direction: -1, pageCount: 5), isNull);
-      expect(pageTarget(from: 4, direction: 1, pageCount: 5), isNull);
-    });
-
-    test('総ページ数がまだ分からない（0）ときは、進める', () {
-      expect(pageTarget(from: 0, direction: 1, pageCount: 0), 1);
-      expect(pageTarget(from: 0, direction: -1, pageCount: 0), isNull);
-    });
-  });
-
-  group('pageOrigin（ページ送りの起点）', () {
-    test('止まっていれば、今のページ', () {
-      expect(pageOrigin(page: 3, animating: false), 3);
-      expect(pageOrigin(page: 2.6, animating: false), 3);
-    });
-
-    test('向かっている途中なら、向かっている先', () {
-      // 0 → 1 へ動き始めた直後（まだ動いていない）
-      expect(
-        pageOrigin(page: 0, animating: true, headingFrom: 0, heading: 1),
-        1,
-      );
-      // 途中で指に止められた（動きは止まっているが、間にいる）
-      expect(
-        pageOrigin(page: 0.25, animating: false, headingFrom: 0, heading: 1),
-        1,
-      );
-      // 戻る向きも同じ
-      expect(
-        pageOrigin(page: 2.8, animating: false, headingFrom: 3, heading: 2),
-        2,
-      );
-    });
-
-    test('出発点に戻って止まっていれば、向かっていた先は忘れる', () {
-      expect(
-        pageOrigin(page: 0, animating: false, headingFrom: 0, heading: 1),
-        0,
-      );
-    });
-
-    test('行き先までの間にいなければ、今のページ', () {
-      expect(
-        pageOrigin(page: 4, animating: false, headingFrom: 0, heading: 1),
-        4,
-      );
-    });
-  });
-
-  group('scrollTarget（スクロール表示の行き先）', () {
-    test('画面の 9 割ぶん進む・戻る', () {
-      expect(
-        scrollTarget(
-          pixels: 1000,
-          viewport: 500,
-          min: 0,
-          max: 5000,
-          direction: 1,
-        ),
-        1450,
-      );
-      expect(
-        scrollTarget(
-          pixels: 1000,
-          viewport: 500,
-          min: 0,
-          max: 5000,
-          direction: -1,
-        ),
-        550,
-      );
-    });
-
-    test('端を越えない', () {
-      expect(
-        scrollTarget(
-          pixels: 4800,
-          viewport: 500,
-          min: 0,
-          max: 5000,
-          direction: 1,
-        ),
-        5000,
-      );
-      expect(
-        scrollTarget(
-          pixels: 100,
-          viewport: 500,
-          min: 0,
-          max: 5000,
-          direction: -1,
-        ),
-        0,
-      );
-    });
-
-    test('すでに端にいれば動けない', () {
-      expect(
-        scrollTarget(
-          pixels: 5000,
-          viewport: 500,
-          min: 0,
-          max: 5000,
-          direction: 1,
-        ),
-        isNull,
-      );
-      expect(
-        scrollTarget(
-          pixels: 0,
-          viewport: 500,
-          min: 0,
-          max: 5000,
-          direction: -1,
-        ),
-        isNull,
-      );
-    });
-  });
-
   group('ReaderNavigation.move（縦書きページ送り）', () {
+    Future<void> pumpPagesOf(
+      WidgetTester tester,
+      ReaderNavigation navigation, {
+      Key? key,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        home: PageView.builder(
+          key: key,
+          controller: navigation.pageController,
+          itemCount: 5,
+          itemBuilder: (_, index) => Center(child: Text('page $index')),
+        ),
+      ),
+    );
+
     Future<ReaderNavigation> pumpPages(WidgetTester tester) async {
       final navigation = ReaderNavigation();
       addTearDown(navigation.dispose);
       navigation.pageCount.value = 5;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PageView.builder(
-            controller: navigation.pageController,
-            itemCount: 5,
-            itemBuilder: (_, index) => Center(child: Text('page $index')),
-          ),
-        ),
-      );
+      await pumpPagesOf(tester, navigation);
       return navigation;
     }
 
@@ -219,6 +99,110 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(navigation.currentPage.value, 2);
+    });
+
+    testWidgets('動いている途中で本文の部品が外れても、戻ったあとは今のページから数える', (
+      tester,
+    ) async {
+      final navigation = await pumpPages(tester);
+
+      expect(next(navigation), isTrue);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // 話を切り替えたときなどに、本文の部品が外れる（位置が分からなくなる）
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pump();
+      expect(navigation.pageController.hasClients, isFalse);
+      expect(next(navigation), isFalse);
+
+      // 戻ってくると、部品は初めのページから組み直される
+      await pumpPagesOf(tester, navigation);
+      expect(next(navigation), isTrue);
+      await tester.pumpAndSettle();
+
+      expect(navigation.currentPage.value, 1);
+    });
+
+    testWidgets('動いている途中で本文の部品が外れても、向かっていた先は覚えている', (
+      tester,
+    ) async {
+      final navigation = await pumpPages(tester);
+
+      expect(next(navigation), isTrue);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // ページの間にいるうちに、本文の部品が外れる。
+      // 終わったときの位置は尋ねられないので、最後に伝わった位置で決まる
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pump();
+      await pumpPagesOf(tester, navigation);
+      expect(navigation.pageController.page, 0);
+
+      // 指でページの間まで動かしている最中に、1ページ送る
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PageView)),
+      );
+      await gesture.moveBy(const Offset(-40, 0));
+      await gesture.moveBy(const Offset(-280, 0));
+      await tester.pump();
+
+      expect(next(navigation), isTrue);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      // 途中で止められたときと同じ扱いで、向かっていた先（1）から数える。
+      // これまでの挙動を、そのまま固定している
+      expect(navigation.pageController.page, 2);
+    });
+
+    testWidgets('本文の部品が組み直されたら、前の位置ではなく今のページから数える', (
+      tester,
+    ) async {
+      final navigation = await pumpPages(tester);
+      navigation.jumpToPage(2);
+      await tester.pump();
+      expect(navigation.currentPage.value, 2);
+
+      // 外れて、初めのページから組み直される（位置が変わった知らせは来ない）
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await pumpPagesOf(tester, navigation);
+      expect(navigation.pageController.page, 0);
+
+      expect(next(navigation), isTrue);
+      await tester.pumpAndSettle();
+
+      expect(navigation.pageController.page, 1);
+    });
+
+    testWidgets('動いている途中で本文の部品が入れ替わったら、向かっていた先を忘れる', (
+      tester,
+    ) async {
+      final navigation = await pumpPages(tester);
+
+      expect(next(navigation), isTrue);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // 同じフレームで別の部品に入れ替わり、初めのページから組み直される
+      await pumpPagesOf(tester, navigation, key: const ValueKey('rebuilt'));
+      expect(navigation.pageController.page, 0);
+
+      // 指でページの間まで動かしている最中に、1ページ送る
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PageView)),
+      );
+      await gesture.moveBy(const Offset(-40, 0));
+      await gesture.moveBy(const Offset(-280, 0));
+      await tester.pump();
+      final dragged = navigation.pageController.page!;
+      expect(dragged, greaterThan(0.2));
+      expect(dragged, lessThan(0.5));
+
+      expect(next(navigation), isTrue);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      // 入れ替わる前の行き先（1）を覚えたままだと、そこから数えて 2 へ行く
+      expect(navigation.pageController.page, 1);
     });
 
     testWidgets('止まったあとは、今のページから数える', (tester) async {

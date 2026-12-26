@@ -73,9 +73,15 @@ class NovelPage extends HookConsumerWidget {
     // 初回履歴追加フラグ（重複追加を防ぐ）
     final hasAddedInitialHistory = useRef(false);
 
-    // AppBarの表示状態を管理（本文に集中できるよう初期状態は非表示）
-    final isAppBarVisible = useState(
-      KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
+    // 操作バーの表示（本文に集中できるよう、初めは隠す）。
+    // 書き換えは reduceReaderChrome に任せ、ここからは操作を伝えるだけ
+    final chrome = useReducer(
+      reduceReaderChrome,
+      initialState: ReaderChrome(
+        controlsVisible:
+            KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
+      ),
+      initialAction: ReaderIntent.none,
     );
 
     // 話ごとの位置表示・シークバー（PageViewは前後の話を組み直すため、
@@ -440,11 +446,13 @@ class NovelPage extends HookConsumerWidget {
 
         // 本文の上の指の操作を実行する（何の操作かは reader_touch.dart が決める）
         void onReaderIntent(ReaderIntent intent, AppSettings appSettings) {
+          // 表示の状態は、決まりに任せる
+          chrome.dispatch(intent);
+          // ページ送りとしおりは、外への働きかけ
           switch (intent) {
             case ReaderIntent.none:
-              return;
             case ReaderIntent.menu:
-              isAppBarVisible.value = !isAppBarVisible.value;
+              return;
             case ReaderIntent.pin:
               unawaited(addPinAt(currentEpisode.value, appSettings));
             case ReaderIntent.next:
@@ -476,7 +484,7 @@ class NovelPage extends HookConsumerWidget {
             return Scaffold(
               // 本文の色調に合わせて、余白の背景も同じ色にする
               backgroundColor: settings.colorTheme.background,
-              appBar: isAppBarVisible.value
+              appBar: chrome.state.controlsVisible
                   ? AppBar(
                       // 本文の色調と同じ色にして、境目を作らない
                       backgroundColor: settings.colorTheme.background,
@@ -586,7 +594,7 @@ class NovelPage extends HookConsumerWidget {
                             workId: workId,
                             episode: episodeNum,
                             revised: revisedDate,
-                            isAppBarVisible: isAppBarVisible.value,
+                            isAppBarVisible: chrome.state.controlsVisible,
                             // 下は位置表示のバーが場所を取る
                             safeBottom: false,
                             navigation: navigationFor(episodeNum),
@@ -627,9 +635,8 @@ class NovelPage extends HookConsumerWidget {
                     isVertical: settings.isVertical,
                     isPageFlip: settings.isPageFlip,
                     textColor: settings.colorTheme.text,
-                    controlsVisible: isAppBarVisible.value,
-                    onToggleControls: () =>
-                        isAppBarVisible.value = !isAppBarVisible.value,
+                    controlsVisible: chrome.state.controlsVisible,
+                    onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
                   ),
                   // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
                   // シークバーに触れないようにする（帯の高さは設定で変えられる）

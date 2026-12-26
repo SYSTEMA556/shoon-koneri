@@ -522,8 +522,8 @@ sequenceDiagram
 
 | ファイル | 役目 |
 |---|---|
-| `reader/reader_navigation.dart` / `reader/reader_position_bar.dart` | ページ・位置の計算と移動 / 下の位置表示とシークバー |
-| `reader/reader_touch.dart` / `reader/reader_touch_surface.dart` | 指の動きを操作（メニュー・次へ・前へ・しおり）に置き換える規則 / 本文の上の指の受け口 |
+| `reader/reader_navigation.dart` / `reader/page_turn.dart` / `reader/reader_position_bar.dart` | ページ・位置の取得と移動 / 移動の行き先を決める決まり / 下の位置表示とシークバー |
+| `reader/reader_touch.dart` / `reader/reader_touch_session.dart` / `reader/reader_touch_surface.dart` | 指の動きを操作（メニュー・次へ・前へ・しおり）に置き換える規則 / 受け口の状態とその変わり方 / 本文の上の指の受け口 |
 | `reader/reader_appearance.dart` / `reader/line_length.dart` / `reader/tap_zone_guide.dart` | 色調とタップ位置 / 1行の文字数 / タップ位置の見本 |
 | `reader/web_reading_positions.dart` | Web 小説の話の中の位置 |
 | `text/plain_text_novel_parser.dart` | 文字コードの判別・本文の掃除・ルビの解析 |

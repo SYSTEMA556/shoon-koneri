@@ -1,8 +1,9 @@
 /// 読書画面の指の受け口（フォークで追加）。
 ///
-/// 本文の上の指の動きをここ1か所で受け、何の操作かは `reader_touch.dart` の
-/// 純粋な規則に決めさせる。ここにあるのは「指の動きを記録にする」ことと、
-/// 「ほかの部品（スクロールやボタン）と取り合わない」ことだけ。
+/// 本文の上の指の動きをここ1か所で受ける。ここにあるのは、起きたことを
+/// 出来事にして `reader_touch_session.dart` の純粋な規則へ渡すことと、
+/// 返ってきた頼みごと（振動・待ち・指の取り合いの後始末・操作の通知）を
+/// 実行することだけ。状態の持ち方も、何の操作かも、ここでは決めない。
 library;
 
 import 'dart:async';
@@ -12,148 +13,96 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:novelty/reader/reader_appearance.dart';
 import 'package:novelty/reader/reader_touch.dart';
+import 'package:novelty/reader/reader_touch_session.dart';
 import 'package:novelty/reader/tap_zone_guide.dart';
 
-/// 指1本が触れてから離れるまでを追い、ほかの部品が受け取らなかったときだけ
-/// その記録を渡す認識器。
+/// 指1本の動きと、指の取り合いの勝ち負けを、出来事（[TouchEvent]）にして
+/// 渡すだけの認識器。
 ///
-/// 標準のタップの認識と違い、指が動いても自分からは降りない。
-/// スクロールなどが指を受け取れば負けて [onCancel] を、
-/// 誰も受け取らないまま指が離れれば勝って [onEnd] を呼ぶ。
-/// 自分から勝ちを取りに行かないので、ほかの部品の動きは変えない。
-class TouchTraceRecognizer extends OneSequenceGestureRecognizer {
+/// 標準のタップの認識と違い、指が動いても自分からは降りない。自分から勝ちを
+/// 取りに行くこともないので、ほかの部品（スクロールやボタン）の動きは変えない。
+/// どうするかは受け取る側が決め、[stopTracking] と [settle] で頼んでくる。
+class TouchEventRecognizer extends OneSequenceGestureRecognizer {
   /// コンストラクタ。マウスは主ボタン（左）だけを見る。
-  TouchTraceRecognizer({super.debugOwner})
+  TouchEventRecognizer({required this.isIdle, super.debugOwner})
     : super(allowedButtonsFilter: (buttons) => buttons == kPrimaryButton);
 
-  /// 指が触れた（まだ誰が受け取るかは決まっていない）。
-  VoidCallback? onDown;
+  /// 指を追っていないか（追っている間は、2本目の指を受け付けない）。
+  final bool Function() isIdle;
 
-  /// ほかの部品が受け取った、または取り消された。
-  VoidCallback? onCancel;
-
-  /// 誰にも受け取られないまま、指が離れた。
-  ///
-  /// 渡す記録の [TouchTrace.contentWasMoving] は常に false
-  /// （本文が動いていたかは、受け取る側が足す）。
-  ValueChanged<TouchTrace>? onEnd;
-
-  // 追っている指（追っていなければ null）
-  int? _pointer;
-  Offset _down = Offset.zero;
-  Offset _downGlobal = Offset.zero;
-  Duration _downTime = Duration.zero;
-  Offset _up = Offset.zero;
-  Duration _upTime = Duration.zero;
-  double _travel = 0;
-  // アリーナで勝ったか・指が離れたか（両方そろったら記録を渡す）
-  bool _won = false;
-  bool _lifted = false;
-
-  /// 追っている指が、触れた場所から最も離れたときの距離。
-  double get travel => _travel;
+  /// 起きたことを渡す先（後始末のときは null にする）。
+  ValueChanged<TouchEvent>? onEvent;
 
   @override
-  String get debugDescription => 'touch trace';
+  String get debugDescription => 'reader touch';
 
-  // 2本目の指は受け付けない（受け付けなかった指は、追っている指も取り消す）
   @override
   bool isPointerAllowed(PointerDownEvent event) =>
-      _pointer == null && super.isPointerAllowed(event);
+      isIdle() && super.isPointerAllowed(event);
 
   @override
   void handleNonAllowedPointer(PointerDownEvent event) {
     super.handleNonAllowedPointer(event);
-    // すでに勝っていると、アリーナからは取り消しが来ないので自分で取り消す
-    final pointer = _pointer;
-    if (pointer != null) {
-      stopTrackingPointer(pointer);
-      _cancel();
-    }
+    // すでに勝っていると、取り合いからは取り消しが来ないので、こちらから伝える
+    _emit(const ExtraTouchPressed());
   }
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
-    _pointer = event.pointer;
-    _down = event.localPosition;
-    _downGlobal = event.position;
-    _downTime = event.timeStamp;
-    _up = _down;
-    _upTime = _downTime;
-    _travel = 0;
-    _won = false;
-    _lifted = false;
     super.addAllowedPointer(event);
-    final callback = onDown;
-    if (callback != null) invokeCallback<void>('onDown', callback);
+    _emit(
+      TouchPressed(
+        pointer: event.pointer,
+        position: event.localPosition,
+        globalPosition: event.position,
+        time: event.timeStamp,
+      ),
+    );
   }
 
   @override
   void handleEvent(PointerEvent event) {
-    if (event.pointer != _pointer) return;
     if (event is PointerMoveEvent) {
-      _trackTravel(event.position);
+      _emit(
+        TouchMoved(pointer: event.pointer, globalPosition: event.position),
+      );
     } else if (event is PointerUpEvent) {
-      _trackTravel(event.position);
-      _up = event.localPosition;
-      _upTime = event.timeStamp;
-      _lifted = true;
-      stopTrackingPointer(event.pointer);
-      // まだ勝敗が付いていなければ、このあとアリーナが決める
-      if (_won) _finish();
+      _emit(
+        TouchLifted(
+          pointer: event.pointer,
+          position: event.localPosition,
+          globalPosition: event.position,
+          time: event.timeStamp,
+        ),
+      );
     } else if (event is PointerCancelEvent) {
-      stopTrackingPointer(event.pointer);
-      _cancel();
+      _emit(TouchInterrupted(pointer: event.pointer));
     }
   }
 
-  void _trackTravel(Offset position) {
-    final distance = (position - _downGlobal).distance;
-    if (distance > _travel) _travel = distance;
-  }
+  @override
+  void acceptGesture(int pointer) => _emit(ArenaWon(pointer));
 
   @override
-  void acceptGesture(int pointer) {
-    if (pointer != _pointer) return;
-    _won = true;
-    if (_lifted) _finish();
-  }
-
-  @override
-  void rejectGesture(int pointer) {
-    if (pointer != _pointer) return;
-    stopTrackingPointer(pointer);
-    _cancel();
-  }
+  void rejectGesture(int pointer) => _emit(ArenaLost(pointer));
 
   @override
   void didStopTrackingLastPointer(int pointer) {}
 
-  void _finish() {
-    final pointer = _pointer;
-    if (pointer == null) return;
-    _pointer = null;
-    final trace = TouchTrace(
-      down: _down,
-      up: _up,
-      travel: _travel,
-      held: _upTime - _downTime,
-    );
-    // 勝負は付いているので、アリーナへの登録の後始末だけになる
-    resolvePointer(pointer, GestureDisposition.accepted);
-    final callback = onEnd;
-    if (callback != null) {
-      invokeCallback<void>('onEnd', () => callback(trace));
-    }
-  }
+  /// 指 [pointer] の続きを受け取るのをやめる。
+  void stopTracking(int pointer) => stopTrackingPointer(pointer);
 
-  void _cancel() {
-    final pointer = _pointer;
-    if (pointer == null) return;
-    _pointer = null;
-    resolvePointer(pointer, GestureDisposition.rejected);
-    final callback = onCancel;
-    if (callback != null) invokeCallback<void>('onCancel', callback);
+  /// 指 [pointer] の取り合いへの登録を片付ける。
+  void settle(int pointer, {required bool accepted}) => resolvePointer(
+    pointer,
+    accepted ? GestureDisposition.accepted : GestureDisposition.rejected,
+  );
+
+  void _emit(TouchEvent event) {
+    final callback = onEvent;
+    if (callback != null) {
+      invokeCallback<void>('onEvent', () => callback(event));
+    }
   }
 }
 
@@ -197,22 +146,20 @@ class ReaderTouchSurface extends StatefulWidget {
 }
 
 class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
-  late final TouchTraceRecognizer _recognizer =
-      TouchTraceRecognizer(debugOwner: this)
-        ..onDown = _handleDown
-        ..onCancel = _stopArming
-        ..onEnd = _handleEnd;
+  late final TouchEventRecognizer _recognizer = TouchEventRecognizer(
+    isIdle: () => _session.touch == null,
+    debugOwner: this,
+  )..onEvent = _handlePointer;
 
+  // 受け口の状態。決まりは reader_touch_session.dart にあり、
+  // 書き換えるのは _dispatch だけ
+  TouchSession _session = const TouchSession();
+
+  // タップ・長押しの境目（端末の設定から決まる）
   ReaderTouchRules _rules = const ReaderTouchRules();
 
-  // 指で流されて動いている最中のスクロール（部品ごと）
-  final Set<BuildContext> _userScrolls = {};
-  // 指で流した動きが、今の処理の中で止まったか
-  bool _justStopped = false;
-  // 今追っている指が触れたとき、本文が動いていたか
-  bool _contentWasMoving = false;
-  // 長押しの合図を出すまでの待ち
-  Timer? _armTimer;
+  // 長押しの合図までの待ち（頼まれて始め、頼まれてやめる）
+  Timer? _longPressTimer;
 
   @override
   void didChangeDependencies() {
@@ -226,70 +173,57 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
 
   @override
   void dispose() {
-    _armTimer?.cancel();
+    _longPressTimer?.cancel();
     _recognizer
-      ..onDown = null
-      ..onCancel = null
-      ..onEnd = null
+      ..onEvent = null
       ..dispose();
     super.dispose();
   }
 
-  bool _handleScroll(ScrollNotification notification) {
-    final source = notification.context;
-    if (source == null) return false;
-    if (notification is ScrollStartNotification) {
-      // 指で動かし始めたものだけを数える（ページ送りなど自分の動きは数えない）
-      if (notification.dragDetails != null) _userScrolls.add(source);
-    } else if (notification is ScrollEndNotification) {
-      if (_userScrolls.remove(source)) {
-        // 触れて止めたときは、止まった知らせのほうが「触れた」より先に届く。
-        // 同じ処理の中で届く「触れた」に伝わるよう、処理が終わるまで覚えておく
-        _justStopped = true;
-        scheduleMicrotask(() => _justStopped = false);
-      }
+  // 出来事を状態に伝え、頼まれたことを順に実行する
+  void _dispatch(TouchEvent event) {
+    if (!mounted) return;
+    final step = reduceTouch(
+      _session,
+      event,
+      rules: _rules,
+      canPin: widget.canPin,
+    );
+    _session = step.session;
+    step.effects.forEach(_perform);
+  }
+
+  void _perform(TouchEffect effect) {
+    switch (effect) {
+      case StopTracking(:final pointer):
+        _recognizer.stopTracking(pointer);
+      case ResolveArena(:final pointer, :final accepted):
+        _recognizer.settle(pointer, accepted: accepted);
+      case ArmLongPress(:final after):
+        _longPressTimer?.cancel();
+        _longPressTimer = Timer(
+          after,
+          () => _dispatch(const LongPressElapsed()),
+        );
+      case DisarmLongPress():
+        _longPressTimer?.cancel();
+        _longPressTimer = null;
+      case SignalLongPress():
+        // このまま離せばしおりになることを、軽い振動で知らせる
+        unawaited(HapticFeedback.selectionClick());
+      case ReportTouch(:final trace):
+        _report(trace);
+      case SettleAfterDispatch():
+        scheduleMicrotask(() => _dispatch(const DispatchSettled()));
     }
-    return false;
   }
 
-  void _handleDown() {
-    // 動いている途中で画面から外れた部品は、止まった知らせが来ない
-    _userScrolls.removeWhere((source) => !source.mounted);
-    _contentWasMoving = _userScrolls.isNotEmpty || _justStopped;
-    _stopArming();
-    if (widget.canPin && !_contentWasMoving) {
-      _armTimer = Timer(_rules.longPress, _handleArmed);
-    }
-  }
-
-  // 長押しになった（このまま離せばしおりになる）ことを、軽い振動で知らせる
-  void _handleArmed() {
-    _armTimer = null;
-    if (_rules.isLongPress(
-      travel: _recognizer.travel,
-      held: _rules.longPress,
-    )) {
-      unawaited(HapticFeedback.selectionClick());
-    }
-  }
-
-  void _stopArming() {
-    _armTimer?.cancel();
-    _armTimer = null;
-  }
-
-  void _handleEnd(TouchTrace trace) {
-    _stopArming();
+  // 誰にも受け取られなかった指の記録を、操作にして知らせる
+  void _report(TouchTrace trace) {
     final size = context.size;
     if (size == null) return;
     final intent = resolveReaderTouch(
-      TouchTrace(
-        down: trace.down,
-        up: trace.up,
-        travel: trace.travel,
-        held: trace.held,
-        contentWasMoving: _contentWasMoving,
-      ),
+      trace,
       size: size,
       zones: widget.zones,
       isVertical: widget.isVertical,
@@ -297,6 +231,31 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
       rules: _rules,
     );
     if (intent != ReaderIntent.none) widget.onIntent(intent);
+  }
+
+  void _handlePointer(TouchEvent event) {
+    if (event is TouchPressed) {
+      // 動いている途中で画面から外れた部品は、止まった知らせが来ない
+      final gone = _session.scrolling
+          .whereType<BuildContext>()
+          .where((source) => !source.mounted)
+          .toSet();
+      if (gone.isNotEmpty) _dispatch(ScrollSourcesGone(gone));
+    }
+    _dispatch(event);
+  }
+
+  bool _handleScroll(ScrollNotification notification) {
+    final source = notification.context;
+    if (source == null) return false;
+    if (notification is ScrollStartNotification) {
+      _dispatch(
+        ScrollBegan(source, byUser: notification.dragDetails != null),
+      );
+    } else if (notification is ScrollEndNotification) {
+      _dispatch(ScrollStopped(source));
+    }
+    return false;
   }
 
   @override
