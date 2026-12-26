@@ -317,7 +317,7 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
     });
 
-    testWidgets('AppBar非表示時は本文が上部セーフエリアを確保すること', (tester) async {
+    testWidgets('AppBarの表示にかかわらず本文が上部セーフエリアを確保すること', (tester) async {
       // Arrange: ステータスバー領域を再現
       await pumpNovelPage(
         tester,
@@ -342,13 +342,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AppBar), findsOneWidget);
 
-      // Assert: AppBar表示時は本文の上端がAppBarの下端に一致する。
-      // SafeAreaが二重に効く（ダブルパディング）ことがあれば
-      // 本文がAppBar下端より下にずれるため、この検証で検出できる
-      expect(
-        tester.getTopLeft(bodyScrollView()).dy,
-        tester.getBottomLeft(find.byType(AppBar)).dy,
-      );
+      // Assert: AppBarは本文の上に重ねて出すので、本文の上端は動かない
+      // （出し入れのたびに本文を組み直さないため）
+      expect(tester.getTopLeft(bodyScrollView()).dy, 24);
+      expect(tester.getTopLeft(find.byType(AppBar)).dy, 0);
     });
 
     testWidgets('縦書きモードでも本文タップでAppBarがトグルされること', (tester) async {

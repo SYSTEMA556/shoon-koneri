@@ -344,6 +344,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
 
     return ReaderFrame(
       background: colors.background,
+      ink: colors.text,
       controlsVisible: chrome.state.controlsVisible,
       controls: AppBar(
         // 本文の色調（生成り・ダークなど）と同じ色にして、境目を作らない

@@ -113,13 +113,58 @@ void main() {
       expect(find.byKey(readAloudKey), findsNothing);
     });
 
-    testWidgets('操作バーは、出すと決めている間だけ出す', (tester) async {
+    testWidgets('操作バーは、出すと決めている間だけ、画面の上の端から出す', (tester) async {
       await pumpFrame(tester);
       expect(find.byType(AppBar), findsNothing);
 
       await pumpFrame(tester, controlsVisible: true);
-      expect(find.byType(AppBar), findsOneWidget);
-      expect(tester.getRect(find.byType(AppBar)).top, 0);
+      // 端末の上の余白（40）を含めた高さを取り、題はその下に出す
+      expect(
+        tester.getRect(find.byType(AppBar)),
+        const Rect.fromLTRB(0, 0, 400, 40 + kToolbarHeight),
+      );
+      expect(tester.getRect(find.text('操作バー')).top, greaterThan(40));
+    });
+
+    testWidgets('操作バーを出しても、本文の枠は動かない（本文の上に重ねる）', (tester) async {
+      await pumpFrame(tester);
+      final hidden = tester.getRect(find.byKey(contentKey));
+
+      await pumpFrame(tester, controlsVisible: true);
+
+      expect(tester.getRect(find.byKey(contentKey)), hidden);
+      expect(
+        tester.getRect(find.byKey(positionKey)),
+        const Rect.fromLTRB(30, 672, 380, 720),
+      );
+    });
+
+    testWidgets('操作バーの上のタップは、下の本文には届かない', (tester) async {
+      var taps = 0;
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReaderFrame(
+            background: Colors.white,
+            controlsVisible: true,
+            controls: AppBar(title: const Text('操作バー')),
+            content: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => taps++,
+              child: const SizedBox.expand(),
+            ),
+            positionBar: const SizedBox(height: 48),
+            bottomGuardPercent: 10,
+          ),
+        ),
+      );
+
+      await tester.tapAt(const Offset(200, 30));
+      expect(taps, 0);
+      await tester.tapAt(const Offset(200, 300));
+      expect(taps, 1);
     });
   });
 }

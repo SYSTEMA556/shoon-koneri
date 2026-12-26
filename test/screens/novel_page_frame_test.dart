@@ -421,5 +421,25 @@ void main() {
       );
       await drain(tester);
     });
+
+    testWidgets('操作バーを出しても、本文の枠とページの数は変わらない', (tester) async {
+      await pumpReader(
+        tester,
+        isVertical: true,
+        isPageFlip: true,
+        insets: const FakeViewPadding(top: 40, bottom: 24),
+      );
+      final frame = tester.getRect(bodyOf(2));
+      final pages = find.textContaining(RegExp(r'^1 / \d+$'));
+      final label = tester.widget<Text>(pages).data;
+
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+
+      expect(tester.getRect(bodyOf(2)), frame);
+      expect(tester.widget<Text>(pages).data, label);
+      await drain(tester);
+    });
   });
 }

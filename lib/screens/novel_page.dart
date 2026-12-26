@@ -477,6 +477,7 @@ class NovelPage extends HookConsumerWidget {
           data: (settings) {
             return ReaderFrame(
               background: settings.colorTheme.background,
+              ink: settings.colorTheme.text,
               controlsVisible: chrome.state.controlsVisible,
               controls: AppBar(
                 // 本文の色調と同じ色にして、境目を作らない

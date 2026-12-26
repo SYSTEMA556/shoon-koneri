@@ -12,8 +12,11 @@ import 'package:novelty/widgets/gesture_shield.dart';
 /// 読書画面の枠。
 ///
 /// 上から、本文（[content]）、位置バー（[positionBar]）、触っても何も
-/// 起きない下の帯の順に並べる。読み上げの操作（[readAloudBar]）は、本文の
-/// 下の端に重ねる。
+/// 起きない下の帯の順に並べる。読み上げの操作（[readAloudBar]）は本文の
+/// 下の端に、操作バー（[controls]）は本文の上の端に重ねる。
+///
+/// 操作バーを重ねて出すのは、出し入れで本文の枠を変えないため。枠が
+/// 変わると、縦書きのページ送りでは全ページを分割し直すことになる。
 class ReaderFrame extends StatelessWidget {
   /// コンストラクタ。
   const ReaderFrame({
@@ -23,6 +26,7 @@ class ReaderFrame extends StatelessWidget {
     required this.content,
     required this.positionBar,
     required this.bottomGuardPercent,
+    this.ink,
     this.readAloudBar,
     super.key,
   });
@@ -35,6 +39,11 @@ class ReaderFrame extends StatelessWidget {
 
   /// 余白の色（本文の色調に合わせる。端末に合わせる場合は null）。
   final Color? background;
+
+  /// 本文の文字の色（端末に合わせる場合は null）。
+  ///
+  /// 操作バーと、その下に隠れる本文との境目の線に使う。
+  final Color? ink;
 
   /// 操作バーを出すか。
   final bool controlsVisible;
@@ -65,34 +74,72 @@ class ReaderFrame extends StatelessWidget {
     return Scaffold(
       // 本文の色調に合わせて、余白の背景も同じ色にする
       backgroundColor: background,
-      appBar: controlsVisible ? controls : null,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                content,
-                // 読み上げの操作は本文ではないので、指の受け口の外に重ねる
-                if (readAloudBar != null)
-                  Positioned(
-                    left: readAloudBarMargin,
-                    right: readAloudBarMargin,
-                    bottom: readAloudBarGap,
-                    child: _SideInsets(child: readAloudBar),
-                  ),
-              ],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    content,
+                    // 読み上げの操作は本文ではないので、指の受け口の外に重ねる
+                    if (readAloudBar != null)
+                      Positioned(
+                        left: readAloudBarMargin,
+                        right: readAloudBarMargin,
+                        bottom: readAloudBarGap,
+                        child: _SideInsets(child: readAloudBar),
+                      ),
+                  ],
+                ),
+              ),
+              _SideInsets(child: positionBar),
+              // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
+              // シークバーに触れないようにする（帯の高さは設定で変えられる）
+              SizedBox(
+                height: guard,
+                child: Stack(children: [ReaderBottomGuard(height: guard)]),
+              ),
+            ],
+          ),
+          if (controlsVisible)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _ControlsOverlay(controls: controls, ink: ink),
             ),
-          ),
-          _SideInsets(child: positionBar),
-          // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
-          // シークバーに触れないようにする（帯の高さは設定で変えられる）
-          SizedBox(
-            height: guard,
-            child: Stack(children: [ReaderBottomGuard(height: guard)]),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// 本文の上の端に重ねて出す操作バー。
+class _ControlsOverlay extends StatelessWidget {
+  const _ControlsOverlay({required this.controls, required this.ink});
+
+  final PreferredSizeWidget controls;
+  final Color? ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = ink ?? Theme.of(context).colorScheme.onSurface;
+    return SizedBox(
+      // 操作バーは、端末の上の余白のぶんだけ自分で下がる
+      height: controls.preferredSize.height + MediaQuery.paddingOf(context).top,
+      child: DecoratedBox(
+        // 本文と同じ色なので、下に隠れる本文との境目に線を引く
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: edge.withValues(alpha: 0.12)),
+          ),
+        ),
+        child: controls,
       ),
     );
   }
