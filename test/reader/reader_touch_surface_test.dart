@@ -369,6 +369,25 @@ void main() {
 
       expect(haptics, isEmpty);
     });
+
+    testWidgets('ほかの部品が受け取った指の待ちは、次の指に持ち越さない', (tester) async {
+      final haptics = recordHaptics(tester);
+      final intents = await pumpSurface(tester, child: verticalList());
+
+      // 1本目: 流す（0.3 秒かけて動かすので、待ちは 0.5 秒に届く前に終わる）
+      await tester.flingFrom(center, const Offset(0, -300), 1000);
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // 2本目: 流れている本文を止めて、そのまま押し続ける。
+      // 1本目の待ちが残っていると、ここで合図が出てしまう
+      final gesture = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 400));
+      await gesture.up(timeStamp: const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      expect(haptics, isEmpty);
+      expect(intents, isEmpty);
+    });
   });
 
   group('後始末', () {

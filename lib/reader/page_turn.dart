@@ -122,6 +122,7 @@ class PageTurnState {
 }
 
 /// ページ送りの覚え書きに起きる出来事。
+@immutable
 sealed class PageTurnEvent {
   const PageTurnEvent();
 }
