@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/screens/novel_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
+import 'package:novelty/widgets/gesture_shield.dart';
 
 import 'novel_page_test.mocks.dart';
 
@@ -197,6 +199,98 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
       // しおりの知らせ（3秒で消える）を流し切る
       await tester.pump(const Duration(seconds: 4));
+    });
+  });
+
+  group('長押し（離したときに挟む）', () {
+    testWidgets('押している間は挟まらず、離したときに挟まる', (tester) async {
+      await pumpReader(tester, content: longContent);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(pinsOf(tester), isEmpty);
+
+      await gesture.up(timeStamp: const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(pinsOf(tester), hasLength(1));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('押してから動かしたら、しおりは挟まらずページがめくれる', (tester) async {
+      await pumpReader(tester, content: longContent);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      // 縦書きは、指を右へ動かすと次のページが出てくる
+      await gesture.moveBy(
+        const Offset(30, 0),
+        timeStamp: const Duration(milliseconds: 650),
+      );
+      await gesture.moveBy(
+        const Offset(220, 0),
+        timeStamp: const Duration(milliseconds: 700),
+      );
+      await gesture.up(timeStamp: const Duration(milliseconds: 750));
+      await tester.pumpAndSettle();
+
+      expect(pinsOf(tester), isEmpty);
+      expect(pageLabel(2), findsOneWidget);
+    });
+  });
+
+  group('どの部品も受け取らない動き', () {
+    testWidgets('マウスで横にドラッグすると、動かした向きにページが送られる', (tester) async {
+      await pumpReader(tester, content: longContent, tapZones: false);
+
+      Future<void> mouseDrag(Offset by) async {
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: center);
+        await mouse.down(center);
+        await mouse.moveBy(by);
+        await mouse.up();
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+      }
+
+      await mouseDrag(const Offset(80, 0));
+      expect(pageLabel(2), findsOneWidget);
+
+      await mouseDrag(const Offset(-80, 0));
+      expect(pageLabel(1), findsOneWidget);
+      // ドラッグでは操作バーは出ない
+      expect(find.byType(AppBar), findsNothing);
+    });
+
+    testWidgets('下端のシールドの上で横に動かしても、ページが送られる', (tester) async {
+      await pumpReader(tester, content: longContent, tapZones: false);
+
+      await tester.dragFrom(
+        tester.getCenter(find.byType(GestureShield)),
+        const Offset(60, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(pageLabel(2), findsOneWidget);
+    });
+  });
+
+  group('動いている本文を止めるタッチ', () {
+    testWidgets('指でめくっている途中に触れても、操作バーは出ない', (tester) async {
+      await pumpReader(tester, content: longContent, tapZones: false);
+
+      await tester.flingFrom(center, const Offset(150, 0), 800);
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsNothing);
+
+      // 止まってからのタップでは出る
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
     });
   });
 }

@@ -34,11 +34,13 @@ void main() {
     TouchTrace trace, {
     TapZoneConfig? zones,
     bool isVertical = true,
+    bool canPin = true,
   }) => resolveReaderTouch(
     trace,
     size: size,
     zones: zones,
     isVertical: isVertical,
+    canPin: canPin,
     rules: rules,
   );
 
@@ -106,6 +108,17 @@ void main() {
       expect(
         resolve(swipe(center, const Offset(0, 40), heldMs: 900)),
         ReaderIntent.none,
+      );
+    });
+
+    test('しおりを使えない画面では、長く押してもタップ', () {
+      expect(
+        resolve(tap(center, heldMs: 900), canPin: false),
+        ReaderIntent.menu,
+      );
+      expect(
+        resolve(tap(leftEdge, heldMs: 900), zones: zones, canPin: false),
+        ReaderIntent.next,
       );
     });
 

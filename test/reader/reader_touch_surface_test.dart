@@ -26,6 +26,7 @@ void main() {
     Widget child = const SizedBox.expand(),
     TapZoneConfig? zones,
     bool isVertical = true,
+    bool canPin = true,
     double guideOpacity = 0,
   }) async {
     addTearDown(tester.view.reset);
@@ -45,6 +46,7 @@ void main() {
                 zones: zones,
                 guideOpacity: guideOpacity,
                 isVertical: isVertical,
+                canPin: canPin,
                 onIntent: intents.add,
                 child: child,
               ),
@@ -281,6 +283,19 @@ void main() {
 
       await gesture.up(timeStamp: const Duration(milliseconds: 600));
       expect(intents, [ReaderIntent.pin]);
+    });
+
+    testWidgets('しおりを使えない画面では、合図を出さず、離すとタップ', (tester) async {
+      final haptics = recordHaptics(tester);
+      final intents = await pumpSurface(tester, canPin: false);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.up(timeStamp: const Duration(milliseconds: 600));
+
+      expect(haptics, isEmpty);
+      expect(intents, [ReaderIntent.menu]);
     });
 
     testWidgets('合図のあとに動かしたら、しおりではなくページ送り', (tester) async {

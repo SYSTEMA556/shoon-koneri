@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -144,6 +145,74 @@ void main() {
 
       expect(pinsOf(tester), hasLength(1));
       // 操作バーは出ない（タップとしては扱わない）
+      expect(find.byType(AppBar), findsNothing);
+      await drain(tester);
+    });
+  });
+
+  group('長押し（離したときに挟む）', () {
+    testWidgets('押している間は挟まらず、離したときに挟まる', (tester) async {
+      await pumpReader(tester);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(pinsOf(tester), isEmpty);
+
+      await gesture.up(timeStamp: const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(pinsOf(tester), hasLength(1));
+      await drain(tester);
+    });
+
+    testWidgets('押してから動かしたら、しおりは挟まらずページがめくれる', (tester) async {
+      await pumpReader(tester);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      // 縦書きは、指を右へ動かすと次のページが出てくる
+      await gesture.moveBy(
+        const Offset(30, 0),
+        timeStamp: const Duration(milliseconds: 650),
+      );
+      await gesture.moveBy(
+        const Offset(220, 0),
+        timeStamp: const Duration(milliseconds: 700),
+      );
+      await gesture.up(timeStamp: const Duration(milliseconds: 750));
+      await tester.pumpAndSettle();
+
+      expect(pinsOf(tester), isEmpty);
+      expect(pageLabel(2), findsOneWidget);
+      await drain(tester);
+    });
+  });
+
+  group('どの部品も受け取らない動き', () {
+    testWidgets('マウスで横にドラッグすると、動かした向きにページが送られる', (tester) async {
+      await pumpReader(tester, tapZones: false);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: center);
+      await mouse.down(center);
+      await mouse.moveBy(const Offset(80, 0));
+      await mouse.up();
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+
+      expect(pageLabel(2), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('縦に動かしても（本文の進む向きではないので）何も起きない', (tester) async {
+      await pumpReader(tester, tapZones: false);
+
+      await tester.dragFrom(center, const Offset(0, -60));
+      await tester.pumpAndSettle();
+
+      expect(pageLabel(1), findsOneWidget);
       expect(find.byType(AppBar), findsNothing);
       await drain(tester);
     });

@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/reader/reader_navigation.dart';
+import 'package:novelty/reader/reader_touch.dart';
+import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/reader/reader_width.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/novel_content.dart';
@@ -49,18 +51,24 @@ void main() {
             MaterialApp(
               theme: ThemeData(platform: platform),
               home: Scaffold(
-                body: NovelContentBody(
-                  workId: 'test',
-                  episode: 1,
-                  settings: AsyncData(
-                    base.copyWith(
-                      isVertical: vertical,
-                      isPageFlip: paged,
-                      readerWidthPercent: width,
+                // 読書画面と同じく、指の受け口で本文を包む
+                body: ReaderTouchSurface(
+                  isVertical: vertical,
+                  onIntent: (intent) {
+                    if (intent == ReaderIntent.menu) menuTaps++;
+                  },
+                  child: NovelContentBody(
+                    workId: 'test',
+                    episode: 1,
+                    settings: AsyncData(
+                      base.copyWith(
+                        isVertical: vertical,
+                        isPageFlip: paged,
+                        readerWidthPercent: width,
+                      ),
                     ),
+                    content: AsyncData(contents),
                   ),
-                  content: AsyncData(contents),
-                  onMenuTap: () => menuTaps++,
                 ),
               ),
             ),

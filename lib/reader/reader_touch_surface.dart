@@ -170,11 +170,15 @@ class ReaderTouchSurface extends StatefulWidget {
     required this.child,
     this.zones,
     this.guideOpacity = 0,
+    this.canPin = true,
     super.key,
   });
 
   /// 縦書きか（ページボタンの向きと、動きを送る向きが変わる）。
   final bool isVertical;
+
+  /// 長押しでしおりを挟めるか（挟めない画面では、長押しもタップとして扱う）。
+  final bool canPin;
 
   /// ページボタンの設定（無効なら null）。
   final TapZoneConfig? zones;
@@ -253,7 +257,7 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     _userScrolls.removeWhere((source) => !source.mounted);
     _contentWasMoving = _userScrolls.isNotEmpty || _justStopped;
     _stopArming();
-    if (!_contentWasMoving) {
+    if (widget.canPin && !_contentWasMoving) {
       _armTimer = Timer(_rules.longPress, _handleArmed);
     }
   }
@@ -289,6 +293,7 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
       size: size,
       zones: widget.zones,
       isVertical: widget.isVertical,
+      canPin: widget.canPin,
       rules: _rules,
     );
     if (intent != ReaderIntent.none) widget.onIntent(intent);
@@ -302,7 +307,9 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
       // 画面を読み上げる機能からも、タップと長押しを使えるようにする
       child: Semantics(
         onTap: () => widget.onIntent(ReaderIntent.menu),
-        onLongPress: () => widget.onIntent(ReaderIntent.pin),
+        onLongPress: widget.canPin
+            ? () => widget.onIntent(ReaderIntent.pin)
+            : null,
         child: Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: _recognizer.addPointer,

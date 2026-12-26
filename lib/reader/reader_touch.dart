@@ -86,6 +86,7 @@ class ReaderTouchRules {
 /// [trace] が読書画面の何の操作かを決める。
 ///
 /// [size] は判定の枠の大きさ、[zones] はページボタンの設定（無効なら null）。
+/// しおりを挟めない画面では [canPin] を false にする（長押しもタップになる）。
 ///
 /// 1. 動いている本文を止めるためのタッチは、何もしない。
 /// 2. 動かしていなければ、長押しはしおり、それ以外は触れた場所の操作。
@@ -95,12 +96,13 @@ ReaderIntent resolveReaderTouch(
   required Size size,
   required TapZoneConfig? zones,
   required bool isVertical,
+  bool canPin = true,
   ReaderTouchRules rules = const ReaderTouchRules(),
 }) {
   if (trace.contentWasMoving) return ReaderIntent.none;
 
   if (trace.travel <= rules.tapSlop) {
-    if (rules.isLongPress(travel: trace.travel, held: trace.held)) {
+    if (canPin && rules.isLongPress(travel: trace.travel, held: trace.held)) {
       return ReaderIntent.pin;
     }
     final action =

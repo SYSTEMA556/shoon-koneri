@@ -23,6 +23,8 @@ import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
+import 'package:novelty/reader/reader_touch.dart';
+import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
 import 'package:novelty/text/plain_text_novel_parser.dart';
 import 'package:novelty/utils/settings_provider.dart';
@@ -257,17 +259,31 @@ class LocalTextReaderPage extends HookConsumerWidget {
       highlightStart: speaking?.start,
       highlightEnd: speaking?.end,
       navigation: navigation,
-      // 中央タップでバーの表示を切り替え、端のタップはページボタンにする
-      onMenuTap: () => isAppBarVisible.value = !isAppBarVisible.value,
     );
 
     final id = workId;
     if (id != null) {
       body = _BookmarkScope(workId: id, mode: mode, child: body);
-      // 長押しで、今見ている所にしおりを挟む（フォークで追加）。
-      // 読み上げ中なら、読んでいる文に挟む
-      body = GestureDetector(
-        onLongPress: () {
+    }
+
+    // 本文の上の指の操作を実行する（何の操作かは reader_touch.dart が決める）
+    void onReaderIntent(ReaderIntent intent) {
+      switch (intent) {
+        case ReaderIntent.none:
+          return;
+        case ReaderIntent.menu:
+          isAppBarVisible.value = !isAppBarVisible.value;
+        case ReaderIntent.next:
+        case ReaderIntent.previous:
+          navigation.move(
+            intent == ReaderIntent.next ? 1 : -1,
+            isVertical: isVertical,
+            isPageFlip: settingsValue?.isPageFlip ?? false,
+          );
+        case ReaderIntent.pin:
+          // 今見ている所にしおりを挟む（フォークで追加）。
+          // 読み上げ中なら、読んでいる文に挟む
+          if (id == null) return;
           final index = readAloud.isActive
               ? readAloud.index
               : document.segmentIndexAtProgress(
@@ -285,9 +301,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
               segmentIndex: index,
             ),
           );
-        },
-        child: body,
-      );
+      }
     }
 
     // しおりから開いたときは、本文ができるのを待ってその位置へ移る
@@ -387,60 +401,66 @@ class LocalTextReaderPage extends HookConsumerWidget {
               ],
             )
           : null,
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        // 本文タップでAppBarの表示/非表示を切り替える
-        onTap: () => isAppBarVisible.value = !isAppBarVisible.value,
-        child: Stack(
-          children: [
-            SafeArea(
-              top: !isAppBarVisible.value,
+      body: Stack(
+        children: [
+          // 本文に重ならないよう、下にページ表示・シークバーと、
+          // 触っても何も起きない帯の場所を取る
+          Column(
+            children: [
+              Expanded(
+                // 本文の上の指の操作（タップ・長押し・ページ送りの動き）は、
+                // ここ1か所で受ける（上の余白も本文の続きとして扱う）
+                child: ReaderTouchSurface(
+                  isVertical: isVertical,
+                  zones: settingsValue?.tapZoneConfig,
+                  guideOpacity: (settingsValue?.tapZoneGuideOpacity ?? 0) / 100,
+                  canPin: id != null,
+                  onIntent: onReaderIntent,
+                  child: SafeArea(
+                    top: !isAppBarVisible.value,
+                    bottom: false,
+                    child: body,
+                  ),
+                ),
+              ),
+              SizedBox(height: ReaderPositionBar.height + guardHeight),
+            ],
+          ),
+          // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
+          // シークバーに触れないようにする（帯の高さは設定で変えられる）
+          ReaderBottomGuard(height: guardHeight),
+          // シークバーは帯のすぐ上に置く
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: guardHeight,
+            child: SafeArea(
+              top: false,
               bottom: false,
-              // 本文に重ならないよう、下にページ表示・シークバーと、
-              // 触っても何も起きない帯の場所を取る
-              child: Column(
-                children: [
-                  Expanded(child: body),
-                  SizedBox(height: ReaderPositionBar.height + guardHeight),
-                ],
+              child: ReaderPositionBar(
+                navigation: navigation,
+                isVertical: isVertical,
+                isPageFlip: settingsValue?.isPageFlip ?? false,
+                textColor: settingsValue?.colorTheme.text,
+                controlsVisible: isAppBarVisible.value,
+                onToggleControls: () =>
+                    isAppBarVisible.value = !isAppBarVisible.value,
               ),
             ),
-            // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
-            // シークバーに触れないようにする（帯の高さは設定で変えられる）
-            ReaderBottomGuard(height: guardHeight),
-            // シークバーは帯のすぐ上に置く
+          ),
+          // 読み上げ中（一時停止中を含む）は操作ボタンを出す
+          if (readAloud.isActive)
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: guardHeight,
+              left: 16,
+              right: 16,
+              bottom: guardHeight + ReaderPositionBar.height + 8,
               child: SafeArea(
                 top: false,
                 bottom: false,
-                child: ReaderPositionBar(
-                  navigation: navigation,
-                  isVertical: isVertical,
-                  isPageFlip: settingsValue?.isPageFlip ?? false,
-                  textColor: settingsValue?.colorTheme.text,
-                  controlsVisible: isAppBarVisible.value,
-                  onToggleControls: () =>
-                      isAppBarVisible.value = !isAppBarVisible.value,
-                ),
+                child: ReadAloudBar(controller: readAloud),
               ),
             ),
-            // 読み上げ中（一時停止中を含む）は操作ボタンを出す
-            if (readAloud.isActive)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: guardHeight + ReaderPositionBar.height + 8,
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: ReadAloudBar(controller: readAloud),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
