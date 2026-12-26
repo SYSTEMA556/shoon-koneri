@@ -3,14 +3,10 @@ name: Screenshots
 # デザインの確認用に、主な画面を画像に書き出す（フォークで追加）。
 # test/screenshots/screens_test.dart を NOVELTY_SCREENSHOTS=1 で動かし、
 # 書き出した PNG をアーティファクト「screenshots」に置く。
+#
+# 時間がかかるので、APK・Windows 版のビルドと同じく main にマージした後だけ動かす。
+# マージ前に見たいときは、Actions の画面の「Run workflow」で枝を選ぶ。
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'lib/**'
-      - 'test/screenshots/**'
-      - 'assets/**'
-      - '.github/workflows/screenshots.yml'
   push:
     branches: [main]
     paths:
@@ -59,15 +55,12 @@ jobs:
           path: test/screenshots/goldens/*.png
           retention-days: 14
 
-      # 画像を見に行きやすいよう、別の枝にも置く（毎回上書き）。
-      # main は design-screenshots、PR は design-screenshots-review。
-      # よそのフォークからの PR は書き込めないので置かない。
+      # 画像を見に行きやすいよう、main の分は別の枝（design-screenshots）にも置く（毎回上書き）
       - name: Push to design-screenshots branch
-        if: success() && (github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: success() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          SCREENSHOT_BRANCH: ${{ github.ref == 'refs/heads/main' && 'design-screenshots' || 'design-screenshots-review' }}
+          SCREENSHOT_BRANCH: design-screenshots
         run: |
           set -euo pipefail
           out=$(mktemp -d)
@@ -76,8 +69,8 @@ jobs:
           git init -q -b "$SCREENSHOT_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          echo "画面の書き出し（${SOURCE_SHA}）" > README.md
+          echo "画面の書き出し（${GITHUB_SHA}）" > README.md
           git add -A
-          git commit -qm "画面の書き出し ${SOURCE_SHA::7}"
+          git commit -qm "画面の書き出し ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             "$SCREENSHOT_BRANCH"

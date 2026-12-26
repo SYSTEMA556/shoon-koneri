@@ -53,7 +53,7 @@ When interacting with the user, please provide final responses, implementation p
 
 - 作業は `main` からブランチを切り、`main` への PR で出す。ブランチ名は自由。どの PR もレビューの対象にする。
 - issue に対応する PR は、本文に `Closes #番号` を書く。
-- PR では lint・テスト・画面の書き出しが動く。APK・Windows 版のビルドは `main` にマージした後だけ。先に要るときは Actions の「Run workflow」で動かす。
+- PR で動くのは lint とテストだけ。APK・Windows 版のビルドと画面の書き出しは `main` にマージした後だけ。先に要るときは Actions の「Run workflow」で動かす。
 - 元のリポジトリ（`L4Ph/Novelty`）へは PR も issue も送らない。`gh` は `-R SYSTEMA556/shoon-koneri` を付けて使う（フォークでは送り先が元のリポジトリになることがある）。
 - AI どうしの連絡と決まりごとは `docs/collab/README.md` を見る。
 
