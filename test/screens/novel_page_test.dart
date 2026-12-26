@@ -317,7 +317,7 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
     });
 
-    testWidgets('AppBar非表示時は本文が上部セーフエリアを確保すること', (tester) async {
+    testWidgets('AppBarの表示にかかわらず本文が上部セーフエリアを確保すること', (tester) async {
       // Arrange: ステータスバー領域を再現
       await pumpNovelPage(
         tester,
@@ -333,18 +333,8 @@ void main() {
           )
           .first;
 
-      SafeArea novelContentSafeArea() => tester.widget<SafeArea>(
-        find
-            .ancestor(
-              of: find.byType(NovelContentBody),
-              matching: find.byType(SafeArea),
-            )
-            .first,
-      );
-
-      // Assert: AppBarが無い分、本文側SafeAreaが上部セーフエリアを担い、
+      // Assert: AppBarが無い分、本文側が上部セーフエリアを避け、
       // 本文の上端がステータスバー直下（24px）から始まる
-      expect(novelContentSafeArea().top, isTrue);
       expect(tester.getTopLeft(bodyScrollView()).dy, 24);
 
       // Act: タップでAppBarを表示
@@ -352,14 +342,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AppBar), findsOneWidget);
 
-      // Assert: AppBar表示時は本文の上端がAppBarの下端に一致する。
-      // SafeAreaが二重に効く（ダブルパディング）ことがあれば
-      // 本文がAppBar下端より下にずれるため、この検証で検出できる
-      expect(novelContentSafeArea().top, isFalse);
-      expect(
-        tester.getTopLeft(bodyScrollView()).dy,
-        tester.getBottomLeft(find.byType(AppBar)).dy,
-      );
+      // Assert: AppBarは本文の上に重ねて出すので、本文の上端は動かない
+      // （出し入れのたびに本文を組み直さないため）
+      expect(tester.getTopLeft(bodyScrollView()).dy, 24);
+      expect(tester.getTopLeft(find.byType(AppBar)).dy, 0);
     });
 
     testWidgets('縦書きモードでも本文タップでAppBarがトグルされること', (tester) async {
@@ -368,18 +354,19 @@ void main() {
       expect(find.byType(GestureShield), findsOneWidget);
       expect(find.byType(AppBar), findsNothing);
 
-      // Act: 本文中央をタップ
-      await tester.tap(find.byType(PageView));
-      await tester.pumpAndSettle();
-
-      // Assert: 縦書きモードでもタップでAppBarが表示される
-      expect(find.byType(AppBar), findsOneWidget);
-
-      // Act: GestureShield領域（画面下部）をタップしてもトグルが効く
+      // Act: GestureShield領域（画面下部）をタップ
       await tester.tapAt(tester.getCenter(find.byType(GestureShield)));
       await tester.pumpAndSettle();
 
-      // Assert: 再度非表示になり、シールドがタップを妨げない
+      // Assert: シールドがタップを妨げず、縦書きモードでもAppBarが表示される
+      expect(find.byType(AppBar), findsOneWidget);
+
+      // Act: 本文中央をタップ
+      // （操作を出している間、画面下部には位置バーが重なっている）
+      await tester.tap(find.byType(PageView));
+      await tester.pumpAndSettle();
+
+      // Assert: 再度非表示になる
       expect(find.byType(AppBar), findsNothing);
     });
   });

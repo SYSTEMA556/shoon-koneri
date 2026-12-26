@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/novel_content.dart';
@@ -182,7 +183,155 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('SystemUiMode設定', () {
+  group('話の先頭の余白（操作バーが重なる高さぶん）', () {
+    const heading = '第1話 はじまり';
+    // スクロールできる長さの本文
+    final longContent = <NovelContentElement>[
+      NovelContentElement.plainText(
+        List.filled(200, 'これはテストの行です。').join(),
+      ),
+    ];
+
+    // 読書画面の枠の中に置いたときの本文
+    Future<void> pumpIn(
+      WidgetTester tester, {
+      required bool isVertical,
+      required double overlap,
+      String? heading,
+      List<NovelContentElement>? content,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReaderOverlap(
+              top: overlap,
+              child: NovelContentBody(
+                source: NovelSource.narou,
+                workId: 'n1234ab',
+                episode: 1,
+                heading: heading,
+                content: AsyncData(content ?? testContent),
+                settings: AsyncData(
+                  defaultTestSettings.copyWith(isVertical: isVertical),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('横書きでは、本文の先頭に、操作バーが重なる高さぶんの余白を入れる', (tester) async {
+      await pumpIn(tester, isVertical: false, overlap: 0);
+      final plain = tester.getRect(find.byType(NovelContentView)).top;
+
+      await pumpIn(tester, isVertical: false, overlap: 80);
+
+      expect(tester.getRect(find.byType(NovelContentView)).top, plain + 80);
+    });
+
+    testWidgets('先頭の余白は、読み進めると流れていく（画面には残らない）', (tester) async {
+      await pumpIn(
+        tester,
+        isVertical: false,
+        overlap: 80,
+        content: longContent,
+      );
+      final before = tester.getRect(find.byType(NovelContentView)).top;
+      // 外側の枠は縮めない（余白は、スクロールする中身の側にある）
+      expect(
+        tester.getRect(find.byType(SingleChildScrollView)).top,
+        tester.getRect(find.byType(NovelContentBody)).top,
+      );
+
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getRect(find.byType(NovelContentView)).top,
+        lessThan(before - 100),
+      );
+    });
+
+    testWidgets('先頭の余白には、話の題を出す（操作バーが重なる高さの中に収める）', (tester) async {
+      await pumpIn(
+        tester,
+        isVertical: false,
+        overlap: 80,
+        heading: heading,
+      );
+
+      final body = tester.getRect(find.byType(NovelContentBody));
+      final title = tester.getRect(find.text(heading));
+      expect(title.top, greaterThanOrEqualTo(body.top));
+      expect(title.bottom, lessThanOrEqualTo(body.top + 80));
+      // 文字が潰れていない（1行ぶんの高さがある）
+      expect(title.height, greaterThanOrEqualTo(16));
+      // 本文と同じ左右の余白の内側に置く
+      expect(title.left, tester.getRect(find.byType(NovelContentView)).left);
+    });
+
+    testWidgets('題は、本文と一緒に流れていく', (tester) async {
+      await pumpIn(
+        tester,
+        isVertical: false,
+        overlap: 80,
+        heading: heading,
+        content: longContent,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SingleChildScrollView),
+          matching: find.text(heading),
+        ),
+        findsOneWidget,
+      );
+      final before = tester.getRect(find.text(heading)).top;
+
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -60),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(find.text(heading)).top, lessThan(before - 20));
+    });
+
+    testWidgets('長い題は、1行に収めて末尾を省く', (tester) async {
+      final long = List.filled(20, 'とても長い題').join();
+      await pumpIn(tester, isVertical: false, overlap: 80, heading: long);
+
+      final text = tester.widget<Text>(find.text(long));
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      expect(
+        tester.getRect(find.text(long)).right,
+        lessThanOrEqualTo(tester.getRect(find.byType(NovelContentBody)).right),
+      );
+    });
+
+    testWidgets('余白が無ければ（読書画面の枠の外など）、題は出さない', (tester) async {
+      await pumpIn(tester, isVertical: false, overlap: 0, heading: heading);
+
+      expect(find.text(heading), findsNothing);
+    });
+
+    testWidgets('縦書きでは、余白も題も足さない（操作バーは全部の行の頭に重なるため）', (tester) async {
+      await pumpIn(tester, isVertical: true, overlap: 0);
+      final plain = tester.getRect(find.byType(TategakiText));
+
+      await pumpIn(tester, isVertical: true, overlap: 80, heading: heading);
+
+      expect(tester.getRect(find.byType(TategakiText)), plain);
+      expect(find.text(heading), findsNothing);
+    });
+  });
+
+  group('端末のバーの表示', () {
     final uiModeCalls = <MethodCall>[];
 
     setUp(() {
@@ -191,7 +340,9 @@ void main() {
           .setMockMethodCallHandler(
             SystemChannels.platform,
             (methodCall) async {
-              uiModeCalls.add(methodCall);
+              if (methodCall.method == 'SystemChrome.setEnabledSystemUIMode') {
+                uiModeCalls.add(methodCall);
+              }
               return null;
             },
           );
@@ -202,64 +353,26 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    testWidgets('縦書き設定時にimmersiveStickyが設定されること', (tester) async {
-      await pumpWidget(
-        tester,
-        contentValue: AsyncData(testContent),
-        settingsValue: AsyncData(
-          defaultTestSettings.copyWith(isVertical: true),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final uiModeCall = uiModeCalls.firstWhere(
-        (call) => call.method == 'SystemChrome.setEnabledSystemUIMode',
-      );
-      expect(uiModeCall.arguments, 'SystemUiMode.immersiveSticky');
-    });
-
-    testWidgets('横書き設定時にもimmersiveStickyが設定されること', (tester) async {
-      await pumpWidget(
-        tester,
-        contentValue: AsyncData(testContent),
-        settingsValue: AsyncData(
-          defaultTestSettings.copyWith(isVertical: false),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final uiModeCall = uiModeCalls.firstWhere(
-        (call) => call.method == 'SystemChrome.setEnabledSystemUIMode',
-      );
-      // 横書き・縦書き問わず常にimmersiveStickyを期待
-      expect(uiModeCall.arguments, 'SystemUiMode.immersiveSticky');
-    });
-
-    testWidgets('ウィジェット破棄時にedgeToEdgeに戻ること', (tester) async {
-      await pumpWidget(
-        tester,
-        contentValue: AsyncData(testContent),
-        settingsValue: AsyncData(
-          defaultTestSettings.copyWith(isVertical: true),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // ウィジェットを破棄
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SizedBox(),
+    // 前後の話のぶんも同時に作られるので、本文の部品が1つずつ切り替えると、
+    // 隣の話が外れただけで、読んでいる最中にバーが出てしまう。
+    // 切り替えは読書画面の側（useReaderSystemBars）が持つ
+    testWidgets('本文の部品は、作られても外れても、端末のバーの表示に触らない', (tester) async {
+      for (final isVertical in [true, false]) {
+        await pumpWidget(
+          tester,
+          contentValue: AsyncData(testContent),
+          settingsValue: AsyncData(
+            defaultTestSettings.copyWith(isVertical: isVertical),
           ),
-        ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox())),
       );
       await tester.pumpAndSettle();
 
-      // 破棄時の呼び出しを確認
-      final disposeCall = uiModeCalls.lastWhere(
-        (call) => call.method == 'SystemChrome.setEnabledSystemUIMode',
-      );
-      expect(disposeCall.arguments, 'SystemUiMode.edgeToEdge');
+      expect(uiModeCalls, isEmpty);
     });
   });
 }

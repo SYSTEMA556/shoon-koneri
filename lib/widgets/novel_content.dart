@@ -1,12 +1,11 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/reader/line_length.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_width.dart';
 import 'package:novelty/repositories/novel_repository.dart';
@@ -18,6 +17,8 @@ import 'package:novelty/widgets/novel_content_view.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// 小説のコンテンツを表示するウィジェット。
+///
+/// 1話ぶんの本文を読み込んで [NovelContentBody] に渡す。
 class NovelContent extends HookConsumerWidget {
   /// コンストラクタ。
   const NovelContent({
@@ -25,11 +26,10 @@ class NovelContent extends HookConsumerWidget {
     required this.workId,
     required this.episode,
     this.revised,
-    this.isAppBarVisible = false,
+    this.heading,
     this.navigation,
     this.highlightStart,
     this.highlightEnd,
-    this.safeBottom = true,
     super.key,
   });
 
@@ -45,12 +45,8 @@ class NovelContent extends HookConsumerWidget {
   /// 改稿日時
   final String? revised;
 
-  /// AppBarが表示されているかどうか。
-  ///
-  /// `true` の場合、上部のセーフエリアはAppBarが確保するため
-  /// 本文側では上部のパディングを不要にする。
-  /// `false` の場合、本文側で上部のセーフエリアを確保する。
-  final bool isAppBarVisible;
+  /// 話の先頭の余白に出す題（[NovelContentBody.heading]）。
+  final String? heading;
 
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）。
   final ReaderNavigation? navigation;
@@ -60,9 +56,6 @@ class NovelContent extends HookConsumerWidget {
 
   /// 背景色を付ける範囲の終了（本文位置、含まない）。
   final int? highlightEnd;
-
-  /// 下のセーフエリアを本文側で取るか（下に別のバーを置く場合は false）。
-  final bool safeBottom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,19 +69,18 @@ class NovelContent extends HookConsumerWidget {
       ),
     );
 
-    return SafeArea(
-      top: !isAppBarVisible, // AppBarが表示されている場合は上は不要
-      bottom: safeBottom,
-      child: NovelContentBody(
-        source: source,
-        workId: workId,
-        episode: episode,
-        settings: settings,
-        content: contentAsync,
-        navigation: navigation,
-        highlightStart: highlightStart,
-        highlightEnd: highlightEnd,
-      ),
+    // 端末の余白（セーフエリア）は、ここでは避けない。
+    // 読書画面の枠（reader_frame.dart）が1か所で決める
+    return NovelContentBody(
+      source: source,
+      workId: workId,
+      episode: episode,
+      settings: settings,
+      content: contentAsync,
+      heading: heading,
+      navigation: navigation,
+      highlightStart: highlightStart,
+      highlightEnd: highlightEnd,
     );
   }
 }
@@ -105,6 +97,7 @@ class NovelContentBody extends HookWidget {
     required this.settings,
     required this.content,
     this.source,
+    this.heading,
     this.highlightStart,
     this.highlightEnd,
     this.navigation,
@@ -128,6 +121,14 @@ class NovelContentBody extends HookWidget {
   /// コンテンツの状態
   final AsyncValue<List<NovelContentElement>> content;
 
+  /// 話の先頭の余白に出す題（操作バーに出しているものと同じ。無ければ null）。
+  ///
+  /// 横書きでは、話の先頭に、操作バーが重なる高さぶんの余白を入れる
+  /// （[ReaderOverlap]）。操作バーを出していない間も、話の先頭では題が
+  /// 見えるように、その余白に出す。本文の一部なので、読み進めれば本文と
+  /// 一緒に流れていく。
+  final String? heading;
+
   /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）
   final int? highlightStart;
 
@@ -145,34 +146,9 @@ class NovelContentBody extends HookWidget {
       return brightness == Brightness.dark ? Colors.white : Colors.black;
     }, [Theme.of(context).brightness]);
 
-    // エピソード表示中は常にimmersiveStickyモードを設定
-    useEffect(() {
-      Future<void> setUiMode() async {
-        try {
-          // 縦書き・横書き問わず常にimmersiveStickyを使用
-          await SystemChrome.setEnabledSystemUIMode(
-            SystemUiMode.immersiveSticky,
-          );
-        } on PlatformException catch (e, s) {
-          // プラットフォームチャネルのエラーをログに出力
-          debugPrint('Failed to set SystemUIMode: $e\n$s');
-        }
-      }
-
-      // エピソード表示中は常にUIモードを設定
-      unawaited(setUiMode());
-
-      // クリーンアップ: ウィジェット破棄時はedgeToEdgeに戻す
-      return () {
-        unawaited(
-          SystemChrome.setEnabledSystemUIMode(
-            SystemUiMode.edgeToEdge,
-          ).catchError((Object e, StackTrace s) {
-            debugPrint('Failed to reset SystemUIMode on dispose: $e\n$s');
-          }),
-        );
-      };
-    }, [settings]);
+    // 端末のバー（状態バー・ナビゲーションバー）の表示は、ここでは触らない。
+    // 前後の話のぶんも同時に作られるので、読書画面の側が1か所で持つ
+    // （reader_system_bars.dart）
 
     // 縦書き要素への変換をメモ化する。
     // 同一のコンテンツ・ルビ設定なら同じリストインスタンスを返すことで、
@@ -276,10 +252,10 @@ class NovelContentBody extends HookWidget {
             );
 
             // 横書きモード用（縦スクロール）: 下端のホームジェスチャー領域を確保
+            // 上の余白は、スクロールする中身の先頭に入れる（下の Column）
             final horizontalModePadding = EdgeInsets.only(
               left: 16,
               right: 16,
-              top: 16,
               bottom: math.max(16, systemGestureInsets.bottom),
             );
 
@@ -351,6 +327,9 @@ class NovelContentBody extends HookWidget {
               );
             }
 
+            // 操作バーが、本文の上の端から重なる高さ
+            final overlap = ReaderOverlap.topOf(context);
+
             return SingleChildScrollView(
               key: PageStorageKey<String>(
                 'novel_horizontal_${workId}_$episode',
@@ -366,17 +345,32 @@ class NovelContentBody extends HookWidget {
                   ),
                   child: SizedBox(
                     width: double.infinity,
-                    child: RepaintBoundary(
-                      child: DefaultTextStyle(
-                        style: textStyle,
-                        child: NovelContentView(
-                          elements: contentData,
-                          isRubyEnabled: settingsData.isRubyEnabled,
-                          highlightStart: highlightStart,
-                          highlightEnd: highlightEnd,
-                          highlightColor: highlightColor,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 話の先頭に、操作バーが重なる高さぶんの余白を入れておく
+                        // （先頭の数行が、操作バーの下に隠れたままにならない
+                        // ように）。読み進めれば、本文と一緒に流れていく
+                        if (overlap > 0)
+                          _EpisodeHeading(
+                            height: overlap,
+                            heading: heading,
+                            color: textStyle.color,
+                          ),
+                        const SizedBox(height: 16),
+                        RepaintBoundary(
+                          child: DefaultTextStyle(
+                            style: textStyle,
+                            child: NovelContentView(
+                              elements: contentData,
+                              isRubyEnabled: settingsData.isRubyEnabled,
+                              highlightStart: highlightStart,
+                              highlightEnd: highlightEnd,
+                              highlightColor: highlightColor,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -408,5 +402,48 @@ class NovelContentBody extends HookWidget {
     return background == null
         ? body
         : ColoredBox(color: background, child: body);
+  }
+}
+
+/// 話の先頭の余白と、そこに出す題（横書きのとき）。
+///
+/// 余白の高さは、操作バーが本文に重なる高さ。操作バーを出していない間も、
+/// 話の先頭では題が見える。操作バーを出すと、ちょうどその下に隠れる
+/// （操作バーにも同じ題が出る）。
+class _EpisodeHeading extends StatelessWidget {
+  const _EpisodeHeading({
+    required this.height,
+    required this.heading,
+    required this.color,
+  });
+
+  final double height;
+  final String? heading;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = this.heading;
+    return SizedBox(
+      height: height,
+      child: heading == null || heading.isEmpty
+          ? null
+          : Align(
+              alignment: Alignment.bottomLeft,
+              child: Padding(
+                // 操作バーの題と、同じくらいの高さに置く
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  heading,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ),
+            ),
+    );
   }
 }

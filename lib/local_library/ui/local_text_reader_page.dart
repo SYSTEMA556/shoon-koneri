@@ -22,14 +22,15 @@ import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/reader/reader_appearance.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
+import 'package:novelty/reader/reader_system_bars.dart';
 import 'package:novelty/reader/reader_touch.dart';
 import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
 import 'package:novelty/text/plain_text_novel_parser.dart';
 import 'package:novelty/utils/settings_provider.dart';
-import 'package:novelty/widgets/gesture_shield.dart';
 import 'package:novelty/widgets/novel_content.dart';
 import 'package:novelty/widgets/persistent_page_storage.dart';
 
@@ -198,6 +199,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
       ),
       initialAction: ReaderIntent.none,
     );
+    // 読んでいる間は端末のバーを隠し、操作バーを出している間は一緒に出す
+    useReaderSystemBars(ref, hidden: !chrome.state.controlsVisible);
     // 設定を読み込むまでは、既定の見た目で組む。
     // 「まだ読み込めていない」を解くのはここだけで、下では決まった値を使う
     final settingsValue = settings.value;
@@ -206,11 +209,6 @@ class LocalTextReaderPage extends HookConsumerWidget {
     final colors = settingsValue?.colorTheme ?? ReaderColorTheme.system;
     final zones = settingsValue?.tapZoneConfig;
     final guideOpacity = (settingsValue?.tapZoneGuideOpacity ?? 0) / 100;
-    // 画面の下に空けておく、触っても何も起きない帯の高さ
-    final guardHeight = ReaderBottomGuard.heightOf(
-      context,
-      settingsValue?.bottomGuardPercent ?? 10,
-    );
     final mode = readingModeKey(isVertical: isVertical, isPageFlip: isPageFlip);
 
     void closeSample() {
@@ -266,6 +264,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
       episode: 1,
       settings: settings,
       content: AsyncData(elements),
+      // 話の先頭の余白に出す題（操作バーと同じもの）
+      heading: title,
       highlightStart: speaking?.start,
       highlightEnd: speaking?.end,
       navigation: navigation,
@@ -342,137 +342,94 @@ class LocalTextReaderPage extends HookConsumerWidget {
       }
     }
 
-    return Scaffold(
-      // 本文の色調に合わせて、余白やバーの背景も同じ色にする
-      backgroundColor: colors.background,
-      appBar: chrome.state.controlsVisible
-          ? AppBar(
-              // 本文の色調（生成り・ダークなど）と同じ色にして、境目を作らない
-              backgroundColor: colors.background,
-              foregroundColor: colors.text,
-              titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.text,
-              ),
-              title: Text(title, overflow: TextOverflow.ellipsis),
-              actions: [
-                // 長押しで挟んだしおりの一覧（フォークで追加）
-                if (id != null)
-                  IconButton(
-                    icon: const Icon(Icons.bookmarks_outlined),
-                    tooltip: 'しおり',
-                    onPressed: () => unawaited(() async {
-                      final chosen = await showPinnedBookmarksSheet(
-                        context,
-                        workId: id,
-                      );
-                      if (chosen == null) return;
-                      final (pin, action) = chosen;
-                      goToPin(pin);
-                      if (action == PinAction.readAloud) {
-                        await readAloud.playFrom(
-                          document.segmentIndexAt(pin.offset),
-                        );
-                      }
-                    }()),
-                  ),
-                KoneriGuideAnchor(
-                  step: KoneriGuideStep.reader,
-                  actionLabel: guideSample ? '実際に読ませてみよう' : null,
-                  onDismiss: guideSample ? closeSample : null,
-                  onNext: guideSample
-                      ? () => unawaited(readAloud.playFrom(0))
-                      : null,
-                  child: IconButton(
-                    icon: const Icon(Icons.record_voice_over_outlined),
-                    tooltip: '読み上げ',
-                    onPressed: () => unawaited(
-                      _startReadAloud(
-                        context,
-                        ref,
-                        readAloud,
-                        navigation,
-                        isVertical: isVertical,
-                        isPageFlip: isPageFlip,
-                      ),
-                    ),
-                  ),
-                ),
-                // 読みながら文字サイズ・行の長さなどを変えられるようにする
-                IconButton(
-                  icon: const Icon(Icons.tune),
-                  tooltip: '閲覧設定',
-                  onPressed: () => unawaited(
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ReaderSettingsPage(),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : null,
-      body: Stack(
-        children: [
-          // 本文に重ならないよう、下にページ表示・シークバーと、
-          // 触っても何も起きない帯の場所を取る
-          Column(
-            children: [
-              Expanded(
-                // 本文の上の指の操作（タップ・長押し・ページ送りの動き）は、
-                // ここ1か所で受ける（上の余白も本文の続きとして扱う）
-                child: ReaderTouchSurface(
+    return ReaderFrame(
+      background: colors.background,
+      ink: colors.text,
+      controlsVisible: chrome.state.controlsVisible,
+      controls: AppBar(
+        // 本文の色調（生成り・ダークなど）と同じ色にして、境目を作らない
+        backgroundColor: colors.background,
+        foregroundColor: colors.text,
+        titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: colors.text,
+        ),
+        title: Text(title, overflow: TextOverflow.ellipsis),
+        actions: [
+          // 長押しで挟んだしおりの一覧（フォークで追加）
+          if (id != null)
+            IconButton(
+              icon: const Icon(Icons.bookmarks_outlined),
+              tooltip: 'しおり',
+              onPressed: () => unawaited(() async {
+                final chosen = await showPinnedBookmarksSheet(
+                  context,
+                  workId: id,
+                );
+                if (chosen == null) return;
+                final (pin, action) = chosen;
+                goToPin(pin);
+                if (action == PinAction.readAloud) {
+                  await readAloud.playFrom(document.segmentIndexAt(pin.offset));
+                }
+              }()),
+            ),
+          KoneriGuideAnchor(
+            step: KoneriGuideStep.reader,
+            actionLabel: guideSample ? '実際に読ませてみよう' : null,
+            onDismiss: guideSample ? closeSample : null,
+            onNext: guideSample ? () => unawaited(readAloud.playFrom(0)) : null,
+            child: IconButton(
+              icon: const Icon(Icons.record_voice_over_outlined),
+              tooltip: '読み上げ',
+              onPressed: () => unawaited(
+                _startReadAloud(
+                  context,
+                  ref,
+                  readAloud,
+                  navigation,
                   isVertical: isVertical,
-                  zones: zones,
-                  guideOpacity: guideOpacity,
-                  canPin: id != null,
-                  onIntent: onReaderIntent,
-                  child: SafeArea(
-                    top: !chrome.state.controlsVisible,
-                    bottom: false,
-                    child: body,
-                  ),
+                  isPageFlip: isPageFlip,
                 ),
               ),
-              SizedBox(height: ReaderPositionBar.height + guardHeight),
-            ],
+            ),
           ),
-          // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
-          // シークバーに触れないようにする（帯の高さは設定で変えられる）
-          ReaderBottomGuard(height: guardHeight),
-          // シークバーは帯のすぐ上に置く
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: guardHeight,
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              child: ReaderPositionBar(
-                navigation: navigation,
-                isVertical: isVertical,
-                isPageFlip: isPageFlip,
-                textColor: colors.text,
-                controlsVisible: chrome.state.controlsVisible,
-                onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
+          // 読みながら文字サイズ・行の長さなどを変えられるようにする
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: '閲覧設定',
+            onPressed: () => unawaited(
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ReaderSettingsPage(),
+                ),
               ),
             ),
           ),
-          // 読み上げ中（一時停止中を含む）は操作ボタンを出す
-          if (readAloud.isActive)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: guardHeight + ReaderPositionBar.height + 8,
-              child: SafeArea(
-                top: false,
-                bottom: false,
-                child: ReadAloudBar(controller: readAloud),
-              ),
-            ),
         ],
       ),
+      // 本文の上の指の操作（タップ・長押し・ページ送りの動き）は、
+      // ここ1か所で受ける（上の余白も本文の続きとして扱う）
+      content: ReaderTouchSurface(
+        isVertical: isVertical,
+        zones: zones,
+        guideOpacity: guideOpacity,
+        canPin: id != null,
+        onIntent: onReaderIntent,
+        child: ReaderContentInsets(child: body),
+      ),
+      positionBar: ReaderPositionBar(
+        navigation: navigation,
+        isVertical: isVertical,
+        isPageFlip: isPageFlip,
+        textColor: colors.text,
+        controlsVisible: chrome.state.controlsVisible,
+        onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
+      ),
+      // 読み上げ中（一時停止中を含む）は操作ボタンを出す
+      readAloudBar: readAloud.isActive
+          ? ReadAloudBar(controller: readAloud)
+          : null,
     );
   }
 
