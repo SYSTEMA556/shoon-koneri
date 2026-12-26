@@ -101,16 +101,21 @@ class PageHeading {
       'PageHeading(from: $from, to: $to, isAnimating: $isAnimating)';
 }
 
-/// ページ送りの表示で、自分で始めた移動の覚え書き。
+/// ページ送りの表示で、今の位置と、自分で始めた移動の覚え書き。
 ///
+/// 位置は、知らされるたびに覚える（[PageMoved]）。本文の部品がまだ・もう無くて
+/// 位置を尋ねられない間も、最後に知らされた位置で判断できるようにするため。
 /// 書き換えるのは [reducePageTurn] だけ。
 @immutable
 class PageTurnState {
   /// コンストラクタ。
-  const PageTurnState({this.serial = 0, this.heading});
+  const PageTurnState({this.serial = 0, this.page = 0, this.heading});
 
   /// これまでに始めた移動の数（移動の終わりの知らせを見分ける番号になる）。
   final int serial;
+
+  /// 最後に知らされた位置（ページの間にいれば小数）。
+  final double page;
 
   /// 向かっている先（覚えていなければ null）。
   ///
@@ -120,27 +125,35 @@ class PageTurnState {
   /// 自分で始めた移動が、まだ続いているか。
   bool get isAnimating => heading?.isAnimating ?? false;
 
+  // 位置が変わったあと
+  PageTurnState _at(double page) =>
+      PageTurnState(serial: serial, page: page, heading: heading);
+
   // 移動が止まったあと（行き先は覚えたまま）
-  PageTurnState _stopped() =>
-      PageTurnState(serial: serial, heading: heading?._stopped());
+  PageTurnState _stopped() => PageTurnState(
+    serial: serial,
+    page: page,
+    heading: heading?._stopped(),
+  );
 
   // ページの上にきちんと止まっていたら、向かっていた先を忘れる
-  PageTurnState _settledAt(double page) =>
-      (page - page.roundToDouble()).abs() < 1e-6
-      ? PageTurnState(serial: serial)
+  PageTurnState _settled() => (page - page.roundToDouble()).abs() < 1e-6
+      ? PageTurnState(serial: serial, page: page)
       : this;
 
   @override
   bool operator ==(Object other) =>
       other is PageTurnState &&
       other.serial == serial &&
+      other.page == page &&
       other.heading == heading;
 
   @override
-  int get hashCode => Object.hash(serial, heading);
+  int get hashCode => Object.hash(serial, page, heading);
 
   @override
-  String toString() => 'PageTurnState(serial: $serial, heading: $heading)';
+  String toString() =>
+      'PageTurnState(serial: $serial, page: $page, heading: $heading)';
 }
 
 /// ページ送りの覚え書きに起きる出来事。
@@ -150,43 +163,42 @@ sealed class PageTurnEvent {
 }
 
 /// 1ページ送るよう頼まれた。
+///
+/// どこから数えるかは、覚えている位置（[PageTurnState.page]）で決める。
 final class PageTurnRequested extends PageTurnEvent {
   /// コンストラクタ。
-  const PageTurnRequested({
-    required this.direction,
-    required this.page,
-    required this.pageCount,
-  });
+  const PageTurnRequested({required this.direction, required this.pageCount});
 
   /// 送る向き（1: 次、-1: 前）。
   final int direction;
-
-  /// 今の位置（ページの間にいれば小数）。
-  final double page;
 
   /// 総ページ数（まだ分けていなければ 0）。
   final int pageCount;
 }
 
-/// ページの位置が変わった（指で動かした、別のページへ飛んだ、など）。
+/// ページの位置が分かった
+/// （自分の移動の途中、指で動かした、別のページへ飛んだ、組み直された、など）。
+///
+/// 位置を伝える出来事は、これだけ。
 final class PageMoved extends PageTurnEvent {
   /// コンストラクタ。
   const PageMoved(this.page);
 
-  /// 今の位置。
+  /// 今の位置（ページの間にいれば小数）。
   final double page;
 }
 
-/// 始めた移動が終わった（行き先に着いた、または途中で止められた）。
+/// 始めた移動が終わった
+/// （行き先に着いた、途中で止められた、本文の部品が外れた）。
+///
+/// 終わったときの位置は載せない（本文の部品が外れて終わったときは、
+/// 尋ねても分からない）。最後に知らされた位置で判断する。
 final class PageTurnEnded extends PageTurnEvent {
   /// コンストラクタ。
-  const PageTurnEnded({required this.serial, required this.page});
+  const PageTurnEnded({required this.serial});
 
   /// 終わった移動の番号（始めたときの [PageTurnState.serial]）。
   final int serial;
-
-  /// 終わったときの位置。
-  final double page;
 }
 
 /// 出来事のあとの覚え書きと、始める移動の行き先（始めなければ null）。
@@ -197,7 +209,8 @@ typedef PageTurnStep = ({PageTurnState state, int? animateTo});
 /// 覚え書きの書き換えは、すべてここを通す。
 PageTurnStep reducePageTurn(PageTurnState state, PageTurnEvent event) {
   switch (event) {
-    case PageTurnRequested(:final direction, :final page, :final pageCount):
+    case PageTurnRequested(:final direction, :final pageCount):
+      final page = state.page;
       final target = pageTarget(
         from: pageOrigin(page: page, heading: state.heading),
         direction: direction,
@@ -207,6 +220,7 @@ PageTurnStep reducePageTurn(PageTurnState state, PageTurnEvent event) {
       return (
         state: PageTurnState(
           serial: state.serial + 1,
+          page: page,
           heading: PageHeading(
             // 出発点は、今いる所のすぐ手前のページ
             from: target > page ? page.floor() : page.ceil(),
@@ -217,13 +231,15 @@ PageTurnStep reducePageTurn(PageTurnState state, PageTurnEvent event) {
         animateTo: target,
       );
     case PageMoved(:final page):
+      final moved = state._at(page);
+      // 自分で動かしている間は、位置が変わっても行き先を覚えたまま
       return (
-        state: state.isAnimating ? state : state._settledAt(page),
+        state: moved.isAnimating ? moved : moved._settled(),
         animateTo: null,
       );
-    case PageTurnEnded(:final serial, :final page):
+    case PageTurnEnded(:final serial):
       // 次の移動が始まっていたら、そちらに任せる
       if (serial != state.serial) return (state: state, animateTo: null);
-      return (state: state._stopped()._settledAt(page), animateTo: null);
+      return (state: state._stopped()._settled(), animateTo: null);
   }
 }

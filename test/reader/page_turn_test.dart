@@ -134,88 +134,99 @@ void main() {
 
   group('reducePageTurn（向かっている先の覚え書き）', () {
     const rest = PageTurnState();
-    // 0 → 1 へ動いている途中
+    // 0 → 1 へ動き始めた直後（位置はまだ変わっていない）
     const turning = PageTurnState(
       serial: 1,
       heading: PageHeading(from: 0, to: 1, isAnimating: true),
     );
-    // 0 → 1 の途中で止められて、ページの間にいる
+    // 0 → 1 の途中（0.4）で止められて、ページの間にいる
     const held = PageTurnState(
       serial: 1,
+      page: 0.4,
       heading: PageHeading(from: 0, to: 1),
     );
 
+    /// 位置が [page] に変わったと知らされたあとの覚え書き。
+    PageTurnState at(PageTurnState state, double page) =>
+        reducePageTurn(state, PageMoved(page)).state;
+
     PageTurnStep request(
       PageTurnState state,
-      int direction,
-      double page, {
+      int direction, {
       int pageCount = 5,
     }) => reducePageTurn(
       state,
-      PageTurnRequested(direction: direction, page: page, pageCount: pageCount),
+      PageTurnRequested(direction: direction, pageCount: pageCount),
     );
 
+    PageTurnStep end(PageTurnState state, int serial) =>
+        reducePageTurn(state, PageTurnEnded(serial: serial));
+
     test('止まっている所から送ると、移動を始めて行き先を覚える', () {
-      final step = request(rest, 1, 0);
+      final step = request(rest, 1);
 
       expect(step.animateTo, 1);
       expect(step.state, turning);
     });
 
     test('端では移動を始めず、覚え書きも変えない', () {
-      final forward = request(rest, 1, 4);
+      final last = at(rest, 4);
+      final forward = request(last, 1);
       expect(forward.animateTo, isNull);
-      expect(forward.state, rest);
+      expect(forward.state, last);
 
-      final backward = request(rest, -1, 0);
+      final backward = request(rest, -1);
       expect(backward.animateTo, isNull);
       expect(backward.state, rest);
     });
 
     test('動いている途中にもう一度送ると、行き先から数える', () {
-      final step = request(turning, 1, 0.4);
+      final step = request(at(turning, 0.4), 1);
 
       expect(step.animateTo, 2);
       expect(
         step.state,
         const PageTurnState(
           serial: 2,
+          page: 0.4,
           heading: PageHeading(from: 0, to: 2, isAnimating: true),
         ),
       );
     });
 
     test('動いている途中に戻すと、元のページへ戻る', () {
-      final step = request(turning, -1, 0.4);
+      final step = request(at(turning, 0.4), -1);
 
       expect(step.animateTo, 0);
       expect(
         step.state,
         const PageTurnState(
           serial: 2,
+          page: 0.4,
           heading: PageHeading(from: 1, to: 0, isAnimating: true),
         ),
       );
     });
 
     test('途中で止められてページの間にいるときも、行き先から数える', () {
-      expect(request(held, 1, 0.4).animateTo, 2);
+      expect(request(held, 1).animateTo, 2);
     });
 
     test('連打しても、最後のページより先へは行かない', () {
       const toLast = PageTurnState(
         serial: 1,
+        page: 3,
         heading: PageHeading(from: 3, to: 4, isAnimating: true),
       );
 
-      final step = request(toLast, 1, 3);
+      final step = request(toLast, 1);
 
       expect(step.animateTo, isNull);
       expect(step.state, toLast);
     });
 
     test('別のページへ移っていたら、そこから数える', () {
-      final step = request(turning, 1, 3);
+      final step = request(at(turning, 3), 1);
 
       expect(step.animateTo, 4);
       expect(
@@ -224,50 +235,49 @@ void main() {
       );
     });
 
-    test('行き先に着いて終わったら、覚え書きを忘れる', () {
-      final step = reducePageTurn(
-        turning,
-        const PageTurnEnded(serial: 1, page: 1),
-      );
+    test('位置は、知らされたとおりに覚える', () {
+      expect(at(rest, 2.6).page, 2.6);
+      expect(at(turning, 0.5).page, 0.5);
+    });
 
-      expect(step.state, const PageTurnState(serial: 1));
+    test('行き先に着いて終わったら、行き先を忘れる', () {
+      final step = end(at(turning, 1), 1);
+
+      expect(step.state, const PageTurnState(serial: 1, page: 1));
       expect(step.animateTo, isNull);
     });
 
     test('途中で止められて終わったら、動いていないだけで行き先は覚えておく', () {
-      final step = reducePageTurn(
-        turning,
-        const PageTurnEnded(serial: 1, page: 0.4),
-      );
+      expect(end(at(turning, 0.4), 1).state, held);
+    });
 
-      expect(step.state, held);
+    test('終わったあとに位置を知らされなくても、最後に知らされた位置で決まる', () {
+      // 途中まで動いた所で本文の部品が外れると、終わりの知らせだけが届く。
+      // ページの間にいたのだから、行き先は覚えたまま
+      expect(end(at(turning, 0.4), 1).state.heading, held.heading);
+
+      // 一度も動かないうちに終わったら、ページの上にいたのだから忘れる
+      expect(end(turning, 1).state, const PageTurnState(serial: 1));
     });
 
     test('前の移動の終わりの知らせは、次の移動に影響しない', () {
       const second = PageTurnState(
         serial: 2,
+        page: 0.4,
         heading: PageHeading(from: 0, to: 2, isAnimating: true),
       );
 
-      final step = reducePageTurn(
-        second,
-        const PageTurnEnded(serial: 1, page: 0.4),
-      );
-
-      expect(step.state, second);
+      expect(end(second, 1).state, second);
     });
 
-    test('動いている間は、位置が変わっても覚えたまま', () {
-      expect(reducePageTurn(turning, const PageMoved(0.5)).state, turning);
-      expect(reducePageTurn(turning, const PageMoved(1)).state, turning);
+    test('動いている間は、位置が変わっても行き先を覚えたまま', () {
+      expect(at(turning, 0.5).heading, turning.heading);
+      expect(at(turning, 1).heading, turning.heading);
     });
 
     test('止められたあと、ページの上にきちんと止まったら忘れる', () {
-      expect(reducePageTurn(held, const PageMoved(0.2)).state, held);
-      expect(
-        reducePageTurn(held, const PageMoved(0)).state,
-        const PageTurnState(serial: 1),
-      );
+      expect(at(held, 0.2).heading, held.heading);
+      expect(at(held, 0), const PageTurnState(serial: 1));
     });
 
     test('動いているかは、向かっている先から決まる', () {
@@ -277,7 +287,7 @@ void main() {
     });
 
     test('通し番号は、忘れたあとも進み続ける', () {
-      final step = request(const PageTurnState(serial: 7), 1, 2);
+      final step = request(const PageTurnState(serial: 7, page: 2), 1);
 
       expect(step.state.serial, 8);
     });
@@ -286,14 +296,14 @@ void main() {
       var state = rest;
       final commands = <int?>[];
       for (final event in const <PageTurnEvent>[
-        PageTurnRequested(direction: 1, page: 0, pageCount: 5),
+        PageTurnRequested(direction: 1, pageCount: 5),
         PageMoved(0.4),
         // 2回目のタップの指が触れて、動きが止まった
-        PageTurnEnded(serial: 1, page: 0.4),
-        PageTurnRequested(direction: 1, page: 0.4, pageCount: 5),
+        PageTurnEnded(serial: 1),
+        PageTurnRequested(direction: 1, pageCount: 5),
         PageMoved(1.2),
         PageMoved(2),
-        PageTurnEnded(serial: 2, page: 2),
+        PageTurnEnded(serial: 2),
       ]) {
         final step = reducePageTurn(state, event);
         state = step.state;
@@ -301,7 +311,7 @@ void main() {
       }
 
       expect(commands, [1, null, null, 2, null, null, null]);
-      expect(state, const PageTurnState(serial: 2));
+      expect(state, const PageTurnState(serial: 2, page: 2));
     });
   });
 }

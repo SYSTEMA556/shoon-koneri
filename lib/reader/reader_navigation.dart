@@ -35,7 +35,7 @@ abstract final class ReaderMotion {
 class ReaderNavigation {
   /// コンストラクタ。
   ReaderNavigation() {
-    pageController.addListener(_onPageScroll);
+    pageController.addListener(_syncPage);
     horizontalController.addListener(_onHorizontalScroll);
   }
 
@@ -83,21 +83,21 @@ class ReaderNavigation {
           )
           .whenComplete(() {
             if (_isDisposed) return;
-            _turnPage(PageTurnEnded(serial: serial, page: _page));
+            _syncPage();
+            _turnPage(PageTurnEnded(serial: serial));
           }),
     );
     return true;
   }
 
-  // ページ送りの今の位置（ページの間にいれば小数）。
-  // 本文の部品がまだ（もう）無くて分からないときは、最後に分かっていたページ。
-  // 「分からない」は、ここ1か所で解く
-  double get _page =>
-      (pageController.hasClients ? pageController.page : null) ??
-      currentPage.value.toDouble();
-
-  void _onPageScroll() {
-    final page = _page;
+  // ページ送りの今の位置を、表示と覚え書きに伝える。
+  //
+  // 本文の部品がまだ（もう）無くて位置が分からなければ、何もしない。
+  // その間は、覚え書きが最後に伝えられた位置で判断する
+  // （位置の代わりの値を、ここで作らない）
+  void _syncPage() {
+    final page = pageController.hasClients ? pageController.page : null;
+    if (page == null) return;
     currentPage.value = page.round();
     _turnPage(PageMoved(page));
   }
@@ -131,12 +131,10 @@ class ReaderNavigation {
   }) {
     if (isVertical && isPageFlip) {
       if (!pageController.hasClients) return false;
+      // 組み直された直後は、位置が変わっていても知らせが来ていない
+      _syncPage();
       return _turnPage(
-        PageTurnRequested(
-          direction: direction,
-          page: _page,
-          pageCount: pageCount.value,
-        ),
+        PageTurnRequested(direction: direction, pageCount: pageCount.value),
       );
     }
     if (isVertical) return tategakiController.scrollByPage(direction);
