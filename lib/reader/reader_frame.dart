@@ -27,6 +27,9 @@ import 'package:novelty/widgets/gesture_shield.dart';
 /// 縦書きのページ送りでは全ページを分割し直すことになる。同じ理由で、
 /// 本文には「端末のバーが隠れているときの余白」だけを見せる
 /// （reader_insets.dart）。
+///
+/// 操作バーが本文にどこまで重なるかは、[ReaderOverlap] で本文へ知らせる。
+/// 本文は、話の先頭にそのぶんの余白を入れておける。
 class ReaderFrame extends HookWidget {
   /// コンストラクタ。
   const ReaderFrame({
@@ -129,7 +132,15 @@ class ReaderFrame extends HookWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          MediaQuery(data: readingMedia, child: content),
+          MediaQuery(
+            data: readingMedia,
+            child: ReaderOverlap(
+              top: insets.controlsOverlap(
+                controlsHeight: controls.preferredSize.height,
+              ),
+              child: content,
+            ),
+          ),
           // 画面の下の端の、触っても何も起きない領域。端末の戻る・ホームの
           // 操作で、ページ送りが反応しないようにする（高さは設定で変えられる）
           if (guard > 0) ReaderBottomGuard(height: guard),
@@ -326,6 +337,30 @@ class _PositionBarOverlay extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 操作バーが本文に重なる高さ（枠が本文へ知らせる）。
+///
+/// 操作バーは本文の上に重ねて出すので、話の先頭の数行は、スクロールでは
+/// 操作バーの下から出せない。本文は、話の先頭にこの高さぶんの余白を
+/// 入れておく。読み進めれば余白は流れていくので、画面はいっぱいに使える。
+///
+/// 高さは、枠が最初に本文を置く時点で決まっている（読み込みのあとで
+/// 本文を動かさない）。
+class ReaderOverlap extends InheritedWidget {
+  /// コンストラクタ。
+  const ReaderOverlap({required this.top, required super.child, super.key});
+
+  /// 操作バーを出したとき、本文（[ReaderContentInsets] の内側）の上の端から
+  /// 重なる高さ。
+  final double top;
+
+  /// 本文の上の端から、操作バーが重なる高さ。読書画面の枠の外では 0。
+  static double topOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReaderOverlap>()?.top ?? 0;
+
+  @override
+  bool updateShouldNotify(ReaderOverlap oldWidget) => top != oldWidget.top;
 }
 
 /// 本文を、端末の余白を避けた内側に収める。

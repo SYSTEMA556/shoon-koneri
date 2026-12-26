@@ -108,6 +108,59 @@ void main() {
     });
   });
 
+  group('controlsOverlap（操作バーが本文の上の端から重なる高さ）', () {
+    // 操作バーそのものの高さ（状態バーのぶんを除く）
+    const toolbar = 56.0;
+
+    test('端末のバーが隠れている間は、状態バーと操作バーを合わせた高さ', () {
+      final insets = ReaderInsets.first(barsShown).observed(barsHidden);
+
+      expect(insets.controlsOverlap(controlsHeight: toolbar), 24 + toolbar);
+    });
+
+    test('本文が上の余白を避けているぶんは、重なりに数えない', () {
+      // 開いた直後。端末のバーがまだ出ていて、本文は状態バーを避けている
+      final insets = ReaderInsets.first(barsShown);
+
+      expect(insets.controlsOverlap(controlsHeight: toolbar), toolbar);
+    });
+
+    test('端末のバーが隠れて本文が上へ広がっても、本文の先頭の画面上の位置は変わらない', () {
+      // 本文の上の端 ＋ 先頭に入れる余白
+      double firstLineOf(ReaderInsets insets) =>
+          insets.reading.padding.top +
+          insets.controlsOverlap(controlsHeight: toolbar);
+
+      final opened = ReaderInsets.first(barsShown);
+      final reading = opened.observed(barsHidden);
+
+      expect(firstLineOf(reading), firstLineOf(opened));
+      expect(firstLineOf(reading), 24 + toolbar);
+    });
+
+    test('欠き込みは本文が自分で避けているので、その先のぶんだけを数える', () {
+      final insets =
+          ReaderInsets.first(
+            const DeviceInsets(
+              screen: portrait,
+              padding: EdgeInsets.only(top: 40),
+              viewPadding: EdgeInsets.only(top: 40),
+            ),
+          ).observed(
+            const DeviceInsets(
+              screen: portrait,
+              padding: EdgeInsets.only(top: 32),
+              viewPadding: EdgeInsets.only(top: 32),
+            ),
+          );
+
+      expect(
+        insets.controlsOverlap(controlsHeight: toolbar),
+        40 + toolbar - 32,
+      );
+    });
+  });
+
   group('bottomGuardHeight（触っても何も起きない領域の高さ）', () {
     test('画面の高さの割合で決まる', () {
       expect(bottomGuardHeight(screenHeight: 800, percent: 10), 80);

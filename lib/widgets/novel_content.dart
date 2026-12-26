@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/reader/line_length.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_width.dart';
 import 'package:novelty/repositories/novel_repository.dart';
@@ -237,10 +238,13 @@ class NovelContentBody extends HookWidget {
             );
 
             // 横書きモード用（縦スクロール）: 下端のホームジェスチャー領域を確保
+            // 上は、操作バーが重なる高さぶんの余白を話の先頭に入れておく
+            // （先頭の数行が、操作バーの下に隠れたままにならないように）。
+            // スクロールする中身の側の余白なので、読み進めれば流れていく
             final horizontalModePadding = EdgeInsets.only(
               left: 16,
               right: 16,
-              top: 16,
+              top: 16 + ReaderOverlap.topOf(context),
               bottom: math.max(16, systemGestureInsets.bottom),
             );
 

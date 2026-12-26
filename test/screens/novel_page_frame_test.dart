@@ -13,6 +13,7 @@ import 'package:novelty/screens/novel_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/novel_content.dart';
+import 'package:novelty/widgets/novel_content_view.dart';
 
 import 'novel_page_test.mocks.dart';
 
@@ -480,6 +481,35 @@ void main() {
       expect(
         tester.getRect(find.byType(AppBar)),
         const Rect.fromLTRB(0, 0, 400, 24 + kToolbarHeight),
+      );
+      await drain(tester);
+    });
+
+    testWidgets('横書き: 話の先頭の行は、開いた直後から同じ場所にあり、操作バーを出しても隠れない', (
+      tester,
+    ) async {
+      Finder firstLines() => find.descendant(
+        of: bodyOf(2),
+        matching: find.byType(NovelContentView),
+      );
+
+      // 開いた時点では、端末のバーが出ている
+      await pumpReader(tester, insets: barsShown);
+      final opened = tester.getRect(firstLines()).top;
+
+      // 端末のバーが隠れても、先頭の行は動かない
+      await deviceInsets(tester, FakeViewPadding.zero);
+      expect(tester.getRect(firstLines()).top, opened);
+
+      // 操作バーを出す。端末のバーも出てくる
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      await deviceInsets(tester, barsShown);
+
+      expect(tester.getRect(firstLines()).top, opened);
+      expect(
+        opened,
+        greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
       );
       await drain(tester);
     });

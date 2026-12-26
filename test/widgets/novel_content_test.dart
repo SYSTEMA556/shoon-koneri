@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/novel_content.dart';
@@ -180,6 +181,67 @@ void main() {
 
     // 破棄後もエラーが発生しないことを確認
     expect(tester.takeException(), isNull);
+  });
+
+  group('話の先頭の余白（操作バーが重なる高さぶん）', () {
+    // 読書画面の枠の中に置いたときの本文
+    Future<void> pumpIn(
+      WidgetTester tester, {
+      required bool isVertical,
+      required double overlap,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReaderOverlap(
+              top: overlap,
+              child: NovelContentBody(
+                source: NovelSource.narou,
+                workId: 'n1234ab',
+                episode: 1,
+                content: AsyncData(testContent),
+                settings: AsyncData(
+                  defaultTestSettings.copyWith(isVertical: isVertical),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('横書きでは、本文の先頭に、操作バーが重なる高さぶんの余白を入れる', (tester) async {
+      await pumpIn(tester, isVertical: false, overlap: 0);
+      final plain = tester.getRect(find.byType(NovelContentView)).top;
+
+      await pumpIn(tester, isVertical: false, overlap: 80);
+
+      expect(tester.getRect(find.byType(NovelContentView)).top, plain + 80);
+    });
+
+    testWidgets('先頭の余白は、読み進めると流れていく（画面には残らない）', (tester) async {
+      await pumpIn(tester, isVertical: false, overlap: 80);
+
+      final view = tester.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView),
+      );
+      // 余白は、スクロールする中身の側にある（外側の枠は縮めない）
+      expect(view.padding?.resolve(TextDirection.ltr).top, 16 + 80);
+      expect(
+        tester.getRect(find.byType(SingleChildScrollView)).top,
+        tester.getRect(find.byType(NovelContentBody)).top,
+      );
+    });
+
+    testWidgets('縦書きでは、余白を足さない（操作バーは全部の行の頭に重なるため）', (tester) async {
+      await pumpIn(tester, isVertical: true, overlap: 0);
+      final plain = tester.getRect(find.byType(TategakiText));
+
+      await pumpIn(tester, isVertical: true, overlap: 80);
+
+      expect(tester.getRect(find.byType(TategakiText)), plain);
+    });
   });
 
   group('端末のバーの表示', () {

@@ -11,6 +11,9 @@ void main() {
   const barsShown = FakeViewPadding(top: 24, bottom: 48);
   const barsHidden = FakeViewPadding.zero;
 
+  // 本文が枠から受け取った、操作バーが重なる高さ
+  late double overlap;
+
   // 400x800 の画面に枠を出す。同じ枠のまま、端末から届く余白や表示を変えられる
   Future<void> pumpFrame(
     WidgetTester tester, {
@@ -39,8 +42,13 @@ void main() {
           content: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onContentTap,
-            child: const ReaderContentInsets(
-              child: SizedBox.expand(key: contentKey),
+            child: ReaderContentInsets(
+              child: Builder(
+                builder: (context) {
+                  overlap = ReaderOverlap.topOf(context);
+                  return const SizedBox.expand(key: contentKey);
+                },
+              ),
             ),
           ),
           positionBar: GestureDetector(
@@ -197,6 +205,45 @@ void main() {
 
       await tester.tapAt(const Offset(200, 400));
       expect(taps, 1);
+    });
+  });
+
+  group('操作バーが本文に重なる高さ（本文の先頭の余白に使う）', () {
+    testWidgets('本文の上の端から、操作バーの下の端までの高さを、本文へ知らせる', (tester) async {
+      await pumpFrame(tester, insets: barsShown);
+      await pumpFrame(tester);
+      expect(overlap, 24 + kToolbarHeight);
+
+      await pumpFrame(tester, controlsVisible: true, insets: barsShown);
+      expect(
+        contentRect(tester).top + overlap,
+        tester.getRect(find.byType(AppBar)).bottom,
+      );
+    });
+
+    testWidgets('開いた直後（端末のバーが出ている間）から、隠れたあとまで、本文の先頭の位置は同じ', (tester) async {
+      // 本文の上の端 ＋ 先頭に入れる余白
+      double firstLine() => contentRect(tester).top + overlap;
+
+      await pumpFrame(tester, insets: barsShown);
+      expect(firstLine(), 24 + kToolbarHeight);
+
+      await pumpFrame(tester);
+      expect(firstLine(), 24 + kToolbarHeight);
+    });
+
+    testWidgets('枠の外では 0', (tester) async {
+      late double outside;
+      await tester.pumpWidget(
+        Builder(
+          builder: (context) {
+            outside = ReaderOverlap.topOf(context);
+            return const SizedBox();
+          },
+        ),
+      );
+
+      expect(outside, 0);
     });
   });
 
