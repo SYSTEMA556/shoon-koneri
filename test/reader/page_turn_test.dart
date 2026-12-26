@@ -1,0 +1,299 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:novelty/reader/page_turn.dart';
+
+void main() {
+  group('pageTarget（ページ送りの行き先）', () {
+    test('1ページ進む・戻る', () {
+      expect(pageTarget(from: 2, direction: 1, pageCount: 5), 3);
+      expect(pageTarget(from: 2, direction: -1, pageCount: 5), 1);
+    });
+
+    test('端では動けない', () {
+      expect(pageTarget(from: 0, direction: -1, pageCount: 5), isNull);
+      expect(pageTarget(from: 4, direction: 1, pageCount: 5), isNull);
+    });
+
+    test('総ページ数がまだ分からない（0）ときは、進める', () {
+      expect(pageTarget(from: 0, direction: 1, pageCount: 0), 1);
+      expect(pageTarget(from: 0, direction: -1, pageCount: 0), isNull);
+    });
+  });
+
+  group('pageOrigin（ページ送りの起点）', () {
+    test('止まっていれば、今のページ', () {
+      expect(pageOrigin(page: 3, animating: false), 3);
+      expect(pageOrigin(page: 2.6, animating: false), 3);
+    });
+
+    test('向かっている途中なら、向かっている先', () {
+      // 0 → 1 へ動き始めた直後（まだ動いていない）
+      expect(
+        pageOrigin(page: 0, animating: true, headingFrom: 0, heading: 1),
+        1,
+      );
+      // 途中で指に止められた（動きは止まっているが、間にいる）
+      expect(
+        pageOrigin(page: 0.25, animating: false, headingFrom: 0, heading: 1),
+        1,
+      );
+      // 戻る向きも同じ
+      expect(
+        pageOrigin(page: 2.8, animating: false, headingFrom: 3, heading: 2),
+        2,
+      );
+    });
+
+    test('出発点に戻って止まっていれば、向かっていた先は忘れる', () {
+      expect(
+        pageOrigin(page: 0, animating: false, headingFrom: 0, heading: 1),
+        0,
+      );
+    });
+
+    test('行き先までの間にいなければ、今のページ', () {
+      expect(
+        pageOrigin(page: 4, animating: false, headingFrom: 0, heading: 1),
+        4,
+      );
+    });
+  });
+
+  group('scrollTarget（スクロール表示の行き先）', () {
+    test('画面の 9 割ぶん進む・戻る', () {
+      expect(
+        scrollTarget(
+          pixels: 1000,
+          viewport: 500,
+          min: 0,
+          max: 5000,
+          direction: 1,
+        ),
+        1450,
+      );
+      expect(
+        scrollTarget(
+          pixels: 1000,
+          viewport: 500,
+          min: 0,
+          max: 5000,
+          direction: -1,
+        ),
+        550,
+      );
+    });
+
+    test('端を越えない', () {
+      expect(
+        scrollTarget(
+          pixels: 4800,
+          viewport: 500,
+          min: 0,
+          max: 5000,
+          direction: 1,
+        ),
+        5000,
+      );
+      expect(
+        scrollTarget(
+          pixels: 100,
+          viewport: 500,
+          min: 0,
+          max: 5000,
+          direction: -1,
+        ),
+        0,
+      );
+    });
+
+    test('すでに端にいれば動けない', () {
+      expect(
+        scrollTarget(
+          pixels: 5000,
+          viewport: 500,
+          min: 0,
+          max: 5000,
+          direction: 1,
+        ),
+        isNull,
+      );
+      expect(
+        scrollTarget(
+          pixels: 0,
+          viewport: 500,
+          min: 0,
+          max: 5000,
+          direction: -1,
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('reducePageTurn（向かっている先の覚え書き）', () {
+    const rest = PageTurnState();
+    // 0 → 1 へ動いている途中
+    const turning = PageTurnState(serial: 1, from: 0, to: 1, isAnimating: true);
+    // 0 → 1 の途中で止められて、ページの間にいる
+    const held = PageTurnState(serial: 1, from: 0, to: 1);
+
+    PageTurnStep request(
+      PageTurnState state,
+      int direction,
+      double page, {
+      int pageCount = 5,
+    }) => reducePageTurn(
+      state,
+      PageTurnRequested(direction: direction, page: page, pageCount: pageCount),
+    );
+
+    test('止まっている所から送ると、移動を始めて行き先を覚える', () {
+      final step = request(rest, 1, 0);
+
+      expect(step.animateTo, 1);
+      expect(
+        step.state,
+        const PageTurnState(serial: 1, from: 0, to: 1, isAnimating: true),
+      );
+    });
+
+    test('端では移動を始めず、覚え書きも変えない', () {
+      final forward = request(rest, 1, 4);
+      expect(forward.animateTo, isNull);
+      expect(forward.state, rest);
+
+      final backward = request(rest, -1, 0);
+      expect(backward.animateTo, isNull);
+      expect(backward.state, rest);
+    });
+
+    test('動いている途中にもう一度送ると、行き先から数える', () {
+      final step = request(turning, 1, 0.4);
+
+      expect(step.animateTo, 2);
+      expect(
+        step.state,
+        const PageTurnState(serial: 2, from: 0, to: 2, isAnimating: true),
+      );
+    });
+
+    test('動いている途中に戻すと、元のページへ戻る', () {
+      final step = request(turning, -1, 0.4);
+
+      expect(step.animateTo, 0);
+      expect(
+        step.state,
+        const PageTurnState(serial: 2, from: 1, to: 0, isAnimating: true),
+      );
+    });
+
+    test('途中で止められてページの間にいるときも、行き先から数える', () {
+      expect(request(held, 1, 0.4).animateTo, 2);
+    });
+
+    test('連打しても、最後のページより先へは行かない', () {
+      const toLast = PageTurnState(
+        serial: 1,
+        from: 3,
+        to: 4,
+        isAnimating: true,
+      );
+
+      final step = request(toLast, 1, 3);
+
+      expect(step.animateTo, isNull);
+      expect(step.state, toLast);
+    });
+
+    test('別のページへ移っていたら、そこから数える', () {
+      final step = request(turning, 1, 3);
+
+      expect(step.animateTo, 4);
+      expect(step.state.from, 3);
+    });
+
+    test('行き先に着いて終わったら、覚え書きを忘れる', () {
+      final step = reducePageTurn(
+        turning,
+        const PageTurnEnded(serial: 1, page: 1),
+      );
+
+      expect(step.state, const PageTurnState(serial: 1));
+      expect(step.animateTo, isNull);
+    });
+
+    test('途中で止められて終わったら、動いていないだけで行き先は覚えておく', () {
+      final step = reducePageTurn(
+        turning,
+        const PageTurnEnded(serial: 1, page: 0.4),
+      );
+
+      expect(step.state, held);
+    });
+
+    test('終わったときの位置が分からなければ、行き先は覚えておく', () {
+      final step = reducePageTurn(
+        turning,
+        const PageTurnEnded(serial: 1, page: null),
+      );
+
+      expect(step.state, held);
+    });
+
+    test('前の移動の終わりの知らせは、次の移動に影響しない', () {
+      const second = PageTurnState(
+        serial: 2,
+        from: 0,
+        to: 2,
+        isAnimating: true,
+      );
+
+      final step = reducePageTurn(
+        second,
+        const PageTurnEnded(serial: 1, page: 0.4),
+      );
+
+      expect(step.state, second);
+    });
+
+    test('動いている間は、位置が変わっても覚えたまま', () {
+      expect(reducePageTurn(turning, const PageMoved(0.5)).state, turning);
+      expect(reducePageTurn(turning, const PageMoved(1)).state, turning);
+    });
+
+    test('止められたあと、ページの上にきちんと止まったら忘れる', () {
+      expect(reducePageTurn(held, const PageMoved(0.2)).state, held);
+      expect(
+        reducePageTurn(held, const PageMoved(0)).state,
+        const PageTurnState(serial: 1),
+      );
+    });
+
+    test('通し番号は、忘れたあとも進み続ける', () {
+      final step = request(const PageTurnState(serial: 7), 1, 2);
+
+      expect(step.state.serial, 8);
+    });
+
+    test('押す・止められる・また押す、の一連', () {
+      var state = rest;
+      final commands = <int?>[];
+      for (final event in const <PageTurnEvent>[
+        PageTurnRequested(direction: 1, page: 0, pageCount: 5),
+        PageMoved(0.4),
+        // 2回目のタップの指が触れて、動きが止まった
+        PageTurnEnded(serial: 1, page: 0.4),
+        PageTurnRequested(direction: 1, page: 0.4, pageCount: 5),
+        PageMoved(1.2),
+        PageMoved(2),
+        PageTurnEnded(serial: 2, page: 2),
+      ]) {
+        final step = reducePageTurn(state, event);
+        state = step.state;
+        commands.add(step.animateTo);
+      }
+
+      expect(commands, [1, null, null, 2, null, null, null]);
+      expect(state, const PageTurnState(serial: 2));
+    });
+  });
+}

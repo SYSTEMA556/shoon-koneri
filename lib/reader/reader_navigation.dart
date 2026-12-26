@@ -5,10 +5,10 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:novelty/reader/page_turn.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// 読書画面で、ページや話を送るときの動きの長さと緩急。
@@ -24,61 +24,6 @@ abstract final class ReaderMotion {
 
   /// 動きの緩急。
   static const Curve curve = Curves.easeOut;
-
-  /// スクロールの表示で1回に送る量（画面に対する割合）。
-  ///
-  /// 前の画面の終わりが少し残るようにして、どこまで読んだかを見失わなくする。
-  static const double scrollStepRatio = 0.9;
-}
-
-/// ページ送りの表示で、[from] から [direction]（1: 次、-1: 前）へ
-/// 1ページ動くときの行き先。端にいて動けなければ null。
-///
-/// [pageCount] が 0（まだページに分けていない）なら、先へは進める。
-int? pageTarget({
-  required int from,
-  required int direction,
-  required int pageCount,
-}) {
-  final target = from + direction;
-  if (target < 0 || (pageCount > 0 && target >= pageCount)) return null;
-  return target;
-}
-
-/// ページ送りの表示で、どのページから数えて動くか。
-///
-/// ふつうは今のページ（[page] に最も近いページ）。
-/// 自分で始めた移動（[headingFrom] から [heading] へ）がまだ続いている
-/// （[animating]）か、その途中で止められてページの間にいるときは、
-/// 向かっていた先から数える。続けて押した回数ぶん進むようにするため。
-int pageOrigin({
-  required double page,
-  required bool animating,
-  int? headingFrom,
-  int? heading,
-}) {
-  if (headingFrom == null || heading == null) return page.round();
-  final low = math.min(headingFrom, heading);
-  final high = math.max(headingFrom, heading);
-  // 別の所へ移っていたら、向かっていた先は関係ない
-  if (page < low || page > high) return page.round();
-  final isBetween = page > low && page < high;
-  return animating || isBetween ? heading : page.round();
-}
-
-/// スクロールの表示で、画面1枚ぶん（の 9 割）送るときの行き先。
-///
-/// 端を越えない。すでに端にいて動けなければ null。
-double? scrollTarget({
-  required double pixels,
-  required double viewport,
-  required double min,
-  required double max,
-  required int direction,
-}) {
-  final target = (pixels + viewport * ReaderMotion.scrollStepRatio * direction)
-      .clamp(min, max);
-  return (target - pixels).abs() < 1 ? null : target;
 }
 
 /// 読書画面の「全体のどこにいるか」の表示と、シークバーでの移動をまとめる。
@@ -115,39 +60,20 @@ class ReaderNavigation {
   /// 縦書き要素の総数（縦書きスクロールの割合の計算に使う）。
   int tategakiElementCount = 0;
 
-  // ページ送りで、自分で始めた移動の出発点と行き先（覚えていなければ null）。
-  // 移動の途中か、途中で止められてページの間にいる間だけ覚えておく
-  int? _headingFrom;
-  int? _heading;
-  // 自分で始めた移動がまだ続いているか
-  bool _isTurning = false;
-  // 移動を始めるたびに進める（前の移動の終わりの知らせを見分ける）
-  int _turnId = 0;
+  // ページ送りで、自分で始めた移動の覚え書き。
+  // 中身の決まりは page_turn.dart にあり、書き換えるのは _turnPage だけ
+  PageTurnState _pageTurn = const PageTurnState();
   bool _isDisposed = false;
 
-  void _onPageScroll() {
-    if (!pageController.hasClients) return;
-    final page = pageController.page;
-    if (page == null) return;
-    currentPage.value = page.round();
-    if (!_isTurning) _forgetHeadingAtRest(page);
-  }
+  // ページ送りの覚え書きに出来事を伝え、始める移動があれば始める。
+  // 移動を始めたら true を返す
+  bool _turnPage(PageTurnEvent event) {
+    final step = reducePageTurn(_pageTurn, event);
+    _pageTurn = step.state;
+    final target = step.animateTo;
+    if (target == null) return false;
 
-  // ページの上にきちんと止まっていたら、向かっていた先を忘れる
-  void _forgetHeadingAtRest(double page) {
-    if ((page - page.roundToDouble()).abs() < 1e-6) {
-      _headingFrom = null;
-      _heading = null;
-    }
-  }
-
-  // ページ送りの表示で [target] へ動かし、向かっている先として覚える
-  void _turnTo(int target, {required double from}) {
-    // 出発点は、今いる所のすぐ手前のページ
-    _headingFrom = target > from ? from.floor() : from.ceil();
-    _heading = target;
-    _isTurning = true;
-    final id = ++_turnId;
+    final serial = step.state.serial;
     unawaited(
       pageController
           .animateToPage(
@@ -156,14 +82,21 @@ class ReaderNavigation {
             curve: ReaderMotion.curve,
           )
           .whenComplete(() {
-            // 次の移動が始まっていたら、そちらに任せる
-            if (_isDisposed || id != _turnId) return;
-            _isTurning = false;
-            if (!pageController.hasClients) return;
-            final page = pageController.page;
-            if (page != null) _forgetHeadingAtRest(page);
+            if (_isDisposed) return;
+            _turnPage(PageTurnEnded(serial: serial, page: _page));
           }),
     );
+    return true;
+  }
+
+  // ページ送りの今の位置（ページの間にいれば小数。分からなければ null）
+  double? get _page => pageController.hasClients ? pageController.page : null;
+
+  void _onPageScroll() {
+    final page = _page;
+    if (page == null) return;
+    currentPage.value = page.round();
+    _turnPage(PageMoved(page));
   }
 
   void _onHorizontalScroll() {
@@ -187,7 +120,7 @@ class ReaderNavigation {
   /// （Web小説では false のとき前後の話へ移る）。
   ///
   /// ページ送りの表示では、動いている途中に続けて呼ぶと、呼んだ回数ぶん動く
-  /// （行き先の決め方は [pageOrigin] と [pageTarget]）。
+  /// （行き先の決め方は [reducePageTurn]）。
   bool move(
     int direction, {
     required bool isVertical,
@@ -195,20 +128,13 @@ class ReaderNavigation {
   }) {
     if (isVertical && isPageFlip) {
       if (!pageController.hasClients) return false;
-      final page = pageController.page ?? currentPage.value.toDouble();
-      final target = pageTarget(
-        from: pageOrigin(
-          page: page,
-          animating: _isTurning,
-          headingFrom: _headingFrom,
-          heading: _heading,
+      return _turnPage(
+        PageTurnRequested(
+          direction: direction,
+          page: _page ?? currentPage.value.toDouble(),
+          pageCount: pageCount.value,
         ),
-        direction: direction,
-        pageCount: pageCount.value,
       );
-      if (target == null) return false;
-      _turnTo(target, from: page);
-      return true;
     }
     if (isVertical) return tategakiController.scrollByPage(direction);
 
