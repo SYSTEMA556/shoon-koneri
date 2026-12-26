@@ -457,16 +457,15 @@ class NovelPage extends HookConsumerWidget {
               );
               if (moved) return;
               // 話の最後（最初）でさらに進む（戻る）と前後の話へ
-              const duration = Duration(milliseconds: 300);
               unawaited(
                 direction > 0
                     ? pageController.nextPage(
-                        duration: duration,
-                        curve: Curves.easeOut,
+                        duration: ReaderMotion.episodeTurn,
+                        curve: ReaderMotion.curve,
                       )
                     : pageController.previousPage(
-                        duration: duration,
-                        curve: Curves.easeOut,
+                        duration: ReaderMotion.episodeTurn,
+                        curve: ReaderMotion.curve,
                       ),
               );
           }

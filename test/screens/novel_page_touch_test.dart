@@ -202,6 +202,34 @@ void main() {
     });
   });
 
+  group('ページボタンの連打', () {
+    testWidgets('めくれている途中にもう一度押すと、押した回数ぶん進む', (tester) async {
+      await pumpReader(tester, content: longContent);
+
+      await tester.tapAt(leftEdge);
+      // めくる動きは最初のフレームから始まるので、始めてから 60ms 進める
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+
+      expect(pageLabel(3), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+    });
+
+    testWidgets('進んでいる途中に戻るを押すと、元のページへ戻る', (tester) async {
+      await pumpReader(tester, content: longContent);
+
+      await tester.tapAt(leftEdge);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(rightEdge);
+      await tester.pumpAndSettle();
+
+      expect(pageLabel(1), findsOneWidget);
+    });
+  });
+
   group('長押し（離したときに挟む）', () {
     testWidgets('押している間は挟まらず、離したときに挟まる', (tester) async {
       await pumpReader(tester, content: longContent);
