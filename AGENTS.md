@@ -47,6 +47,16 @@ After that, you will be asked whether you want to commit.
 If approved, write a commit message in Japanese and commit.
 When interacting with the user, please provide final responses, implementation plans, and walkthroughs in Japanese to ensure clear communication.
 
+## ブランチと PR（書音コネリ）
+
+このリポジトリは Novelty のフォーク「書音コネリ」（`SYSTEMA556/shoon-koneri`）です。
+
+- 作業は `main` からブランチを切り、`main` への PR で出す。ブランチ名は自由。どの PR もレビューの対象にする。
+- issue に対応する PR は、本文に `Closes #番号` を書く。
+- PR では lint・テスト・画面の書き出しが動く。APK・Windows 版のビルドは `main` にマージした後だけ。先に要るときは Actions の「Run workflow」で動かす。
+- 元のリポジトリ（`L4Ph/Novelty`）へは PR も issue も送らない。`gh` は `-R SYSTEMA556/shoon-koneri` を付けて使う（フォークでは送り先が元のリポジトリになることがある）。
+- AI どうしの連絡と決まりごとは `docs/collab/README.md` を見る。
+
 ## Language
 
 - **User Interaction:** Please use Japanese for all final communication, including plans, progress updates, and final answers. Ensure the Japanese is natural, polite, and easy to understand.

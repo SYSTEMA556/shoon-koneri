@@ -4,8 +4,15 @@ name: Screenshots
 # test/screenshots/screens_test.dart を NOVELTY_SCREENSHOTS=1 で動かし、
 # 書き出した PNG をアーティファクト「screenshots」に置く。
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'test/screenshots/**'
+      - 'assets/**'
+      - '.github/workflows/screenshots.yml'
   push:
-    branches: [main, 'review/**']
+    branches: [main]
     paths:
       - 'lib/**'
       - 'test/screenshots/**'
@@ -52,11 +59,14 @@ jobs:
           path: test/screenshots/goldens/*.png
           retention-days: 14
 
-      # 画像を見に行きやすいよう、別の枝（design-screenshots）にも置く（毎回上書き）
+      # 画像を見に行きやすいよう、別の枝にも置く（毎回上書き）。
+      # main は design-screenshots、PR は design-screenshots-review。
+      # よそのフォークからの PR は書き込めないので置かない。
       - name: Push to design-screenshots branch
-        if: success() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/review/'))
+        if: success() && (github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           SCREENSHOT_BRANCH: ${{ github.ref == 'refs/heads/main' && 'design-screenshots' || 'design-screenshots-review' }}
         run: |
           set -euo pipefail
@@ -66,8 +76,8 @@ jobs:
           git init -q -b "$SCREENSHOT_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          echo "画面の書き出し（${GITHUB_SHA}）" > README.md
+          echo "画面の書き出し（${SOURCE_SHA}）" > README.md
           git add -A
-          git commit -qm "画面の書き出し ${GITHUB_SHA::7}"
+          git commit -qm "画面の書き出し ${SOURCE_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             "$SCREENSHOT_BRANCH"
