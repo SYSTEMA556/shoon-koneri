@@ -4,19 +4,24 @@ import 'package:novelty/reader/reader_navigation.dart';
 
 void main() {
   group('ReaderNavigation.move（縦書きページ送り）', () {
+    Future<void> pumpPagesOf(
+      WidgetTester tester,
+      ReaderNavigation navigation,
+    ) => tester.pumpWidget(
+      MaterialApp(
+        home: PageView.builder(
+          controller: navigation.pageController,
+          itemCount: 5,
+          itemBuilder: (_, index) => Center(child: Text('page $index')),
+        ),
+      ),
+    );
+
     Future<ReaderNavigation> pumpPages(WidgetTester tester) async {
       final navigation = ReaderNavigation();
       addTearDown(navigation.dispose);
       navigation.pageCount.value = 5;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PageView.builder(
-            controller: navigation.pageController,
-            itemCount: 5,
-            itemBuilder: (_, index) => Center(child: Text('page $index')),
-          ),
-        ),
-      );
+      await pumpPagesOf(tester, navigation);
       return navigation;
     }
 
@@ -92,6 +97,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(navigation.currentPage.value, 2);
+    });
+
+    testWidgets('動いている途中で本文の部品が外れても、戻ったあとは今のページから数える', (
+      tester,
+    ) async {
+      final navigation = await pumpPages(tester);
+
+      expect(next(navigation), isTrue);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // 話を切り替えたときなどに、本文の部品が外れる（位置が分からなくなる）
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pump();
+      expect(navigation.pageController.hasClients, isFalse);
+      expect(next(navigation), isFalse);
+
+      // 戻ってくると、部品は初めのページから組み直される
+      await pumpPagesOf(tester, navigation);
+      expect(next(navigation), isTrue);
+      await tester.pumpAndSettle();
+
+      expect(navigation.currentPage.value, 1);
     });
 
     testWidgets('止まったあとは、今のページから数える', (tester) async {

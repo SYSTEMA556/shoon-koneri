@@ -31,22 +31,17 @@ int? pageTarget({
 /// ページ送りの表示で、どのページから数えて動くか。
 ///
 /// ふつうは今のページ（[page] に最も近いページ）。
-/// 自分で始めた移動（[headingFrom] から [heading] へ）がまだ続いている
-/// （[animating]）か、その途中で止められてページの間にいるときは、
-/// 向かっていた先から数える。続けて押した回数ぶん進むようにするため。
-int pageOrigin({
-  required double page,
-  required bool animating,
-  int? headingFrom,
-  int? heading,
-}) {
-  if (headingFrom == null || heading == null) return page.round();
-  final low = math.min(headingFrom, heading);
-  final high = math.max(headingFrom, heading);
+/// 自分で始めた移動（[heading]）がまだ続いているか、その途中で止められて
+/// ページの間にいるときは、向かっていた先から数える。続けて押した回数ぶん
+/// 進むようにするため。
+int pageOrigin({required double page, PageHeading? heading}) {
+  if (heading == null) return page.round();
+  final low = math.min(heading.from, heading.to);
+  final high = math.max(heading.from, heading.to);
   // 別の所へ移っていたら、向かっていた先は関係ない
   if (page < low || page > high) return page.round();
   final isBetween = page > low && page < high;
-  return animating || isBetween ? heading : page.round();
+  return heading.isAnimating || isBetween ? heading.to : page.round();
 }
 
 /// スクロールの表示で、画面1枚ぶん（の 9 割）送るときの行き先。
@@ -66,37 +61,68 @@ double? scrollTarget({
   return (target - pixels).abs() < 1 ? null : target;
 }
 
+/// ページ送りの表示で、自分で始めた移動の出発点と行き先。
+///
+/// 出発点と行き先は必ずそろい、動いているかどうかもこの中に持つ
+/// （行き先が無いのに動いている、という組み合わせは作れない）。
+@immutable
+class PageHeading {
+  /// コンストラクタ。
+  const PageHeading({
+    required this.from,
+    required this.to,
+    this.isAnimating = false,
+  });
+
+  /// 移動を始めたとき、すぐ手前にあったページ。
+  final int from;
+
+  /// 向かっている先のページ。
+  final int to;
+
+  /// 移動がまだ続いているか（false なら、途中で止められたまま）。
+  final bool isAnimating;
+
+  // 移動が止まったあと（出発点と行き先は覚えたまま）
+  PageHeading _stopped() => PageHeading(from: from, to: to);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageHeading &&
+      other.from == from &&
+      other.to == to &&
+      other.isAnimating == isAnimating;
+
+  @override
+  int get hashCode => Object.hash(from, to, isAnimating);
+
+  @override
+  String toString() =>
+      'PageHeading(from: $from, to: $to, isAnimating: $isAnimating)';
+}
+
 /// ページ送りの表示で、自分で始めた移動の覚え書き。
 ///
-/// 出発点と行き先は、移動の途中か、途中で止められてページの間にいる間だけ
-/// 覚えておく。書き換えるのは [reducePageTurn] だけ。
+/// 書き換えるのは [reducePageTurn] だけ。
 @immutable
 class PageTurnState {
-  /// コンストラクタ。[from] と [to] は、両方あるか両方無いかのどちらか。
-  const PageTurnState({
-    this.serial = 0,
-    this.from,
-    this.to,
-    this.isAnimating = false,
-  }) : assert(
-         (from == null) == (to == null),
-         'from と to は、そろえて渡す',
-       );
+  /// コンストラクタ。
+  const PageTurnState({this.serial = 0, this.heading});
 
   /// これまでに始めた移動の数（移動の終わりの知らせを見分ける番号になる）。
   final int serial;
 
-  /// 移動を始めたとき、すぐ手前にあったページ（覚えていなければ null）。
-  final int? from;
-
-  /// 向かっている先のページ（覚えていなければ null）。
-  final int? to;
+  /// 向かっている先（覚えていなければ null）。
+  ///
+  /// 移動の途中か、途中で止められてページの間にいる間だけ覚えておく。
+  final PageHeading? heading;
 
   /// 自分で始めた移動が、まだ続いているか。
-  final bool isAnimating;
+  bool get isAnimating => heading?.isAnimating ?? false;
 
   // 移動が止まったあと（行き先は覚えたまま）
-  PageTurnState _stopped() => PageTurnState(serial: serial, from: from, to: to);
+  PageTurnState _stopped() =>
+      PageTurnState(serial: serial, heading: heading?._stopped());
 
   // ページの上にきちんと止まっていたら、向かっていた先を忘れる
   PageTurnState _settledAt(double page) =>
@@ -108,17 +134,13 @@ class PageTurnState {
   bool operator ==(Object other) =>
       other is PageTurnState &&
       other.serial == serial &&
-      other.from == from &&
-      other.to == to &&
-      other.isAnimating == isAnimating;
+      other.heading == heading;
 
   @override
-  int get hashCode => Object.hash(serial, from, to, isAnimating);
+  int get hashCode => Object.hash(serial, heading);
 
   @override
-  String toString() =>
-      'PageTurnState(serial: $serial, from: $from, to: $to, '
-      'isAnimating: $isAnimating)';
+  String toString() => 'PageTurnState(serial: $serial, heading: $heading)';
 }
 
 /// ページ送りの覚え書きに起きる出来事。
@@ -163,8 +185,8 @@ final class PageTurnEnded extends PageTurnEvent {
   /// 終わった移動の番号（始めたときの [PageTurnState.serial]）。
   final int serial;
 
-  /// 終わったときの位置（分からなければ null）。
-  final double? page;
+  /// 終わったときの位置。
+  final double page;
 }
 
 /// 出来事のあとの覚え書きと、始める移動の行き先（始めなければ null）。
@@ -177,12 +199,7 @@ PageTurnStep reducePageTurn(PageTurnState state, PageTurnEvent event) {
   switch (event) {
     case PageTurnRequested(:final direction, :final page, :final pageCount):
       final target = pageTarget(
-        from: pageOrigin(
-          page: page,
-          animating: state.isAnimating,
-          headingFrom: state.from,
-          heading: state.to,
-        ),
+        from: pageOrigin(page: page, heading: state.heading),
         direction: direction,
         pageCount: pageCount,
       );
@@ -190,10 +207,12 @@ PageTurnStep reducePageTurn(PageTurnState state, PageTurnEvent event) {
       return (
         state: PageTurnState(
           serial: state.serial + 1,
-          // 出発点は、今いる所のすぐ手前のページ
-          from: target > page ? page.floor() : page.ceil(),
-          to: target,
-          isAnimating: true,
+          heading: PageHeading(
+            // 出発点は、今いる所のすぐ手前のページ
+            from: target > page ? page.floor() : page.ceil(),
+            to: target,
+            isAnimating: true,
+          ),
         ),
         animateTo: target,
       );
@@ -205,10 +224,6 @@ PageTurnStep reducePageTurn(PageTurnState state, PageTurnEvent event) {
     case PageTurnEnded(:final serial, :final page):
       // 次の移動が始まっていたら、そちらに任せる
       if (serial != state.serial) return (state: state, animateTo: null);
-      final stopped = state._stopped();
-      return (
-        state: page == null ? stopped : stopped._settledAt(page),
-        animateTo: null,
-      );
+      return (state: state._stopped()._settledAt(page), animateTo: null);
   }
 }

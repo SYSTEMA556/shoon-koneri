@@ -89,12 +89,15 @@ class ReaderNavigation {
     return true;
   }
 
-  // ページ送りの今の位置（ページの間にいれば小数。分からなければ null）
-  double? get _page => pageController.hasClients ? pageController.page : null;
+  // ページ送りの今の位置（ページの間にいれば小数）。
+  // 本文の部品がまだ（もう）無くて分からないときは、最後に分かっていたページ。
+  // 「分からない」は、ここ1か所で解く
+  double get _page =>
+      (pageController.hasClients ? pageController.page : null) ??
+      currentPage.value.toDouble();
 
   void _onPageScroll() {
     final page = _page;
-    if (page == null) return;
     currentPage.value = page.round();
     _turnPage(PageMoved(page));
   }
@@ -131,7 +134,7 @@ class ReaderNavigation {
       return _turnPage(
         PageTurnRequested(
           direction: direction,
-          page: _page ?? currentPage.value.toDouble(),
+          page: _page,
           pageCount: pageCount.value,
         ),
       );
