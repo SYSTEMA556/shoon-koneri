@@ -26,6 +26,7 @@ class NovelContent extends HookConsumerWidget {
     required this.workId,
     required this.episode,
     this.revised,
+    this.heading,
     this.navigation,
     this.highlightStart,
     this.highlightEnd,
@@ -43,6 +44,9 @@ class NovelContent extends HookConsumerWidget {
 
   /// 改稿日時
   final String? revised;
+
+  /// 話の先頭の余白に出す題（[NovelContentBody.heading]）。
+  final String? heading;
 
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）。
   final ReaderNavigation? navigation;
@@ -73,6 +77,7 @@ class NovelContent extends HookConsumerWidget {
       episode: episode,
       settings: settings,
       content: contentAsync,
+      heading: heading,
       navigation: navigation,
       highlightStart: highlightStart,
       highlightEnd: highlightEnd,
@@ -92,6 +97,7 @@ class NovelContentBody extends HookWidget {
     required this.settings,
     required this.content,
     this.source,
+    this.heading,
     this.highlightStart,
     this.highlightEnd,
     this.navigation,
@@ -114,6 +120,14 @@ class NovelContentBody extends HookWidget {
 
   /// コンテンツの状態
   final AsyncValue<List<NovelContentElement>> content;
+
+  /// 話の先頭の余白に出す題（操作バーに出しているものと同じ。無ければ null）。
+  ///
+  /// 横書きでは、話の先頭に、操作バーが重なる高さぶんの余白を入れる
+  /// （[ReaderOverlap]）。操作バーを出していない間も、話の先頭では題が
+  /// 見えるように、その余白に出す。本文の一部なので、読み進めれば本文と
+  /// 一緒に流れていく。
+  final String? heading;
 
   /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）
   final int? highlightStart;
@@ -238,13 +252,10 @@ class NovelContentBody extends HookWidget {
             );
 
             // 横書きモード用（縦スクロール）: 下端のホームジェスチャー領域を確保
-            // 上は、操作バーが重なる高さぶんの余白を話の先頭に入れておく
-            // （先頭の数行が、操作バーの下に隠れたままにならないように）。
-            // スクロールする中身の側の余白なので、読み進めれば流れていく
+            // 上の余白は、スクロールする中身の先頭に入れる（下の Column）
             final horizontalModePadding = EdgeInsets.only(
               left: 16,
               right: 16,
-              top: 16 + ReaderOverlap.topOf(context),
               bottom: math.max(16, systemGestureInsets.bottom),
             );
 
@@ -316,6 +327,9 @@ class NovelContentBody extends HookWidget {
               );
             }
 
+            // 操作バーが、本文の上の端から重なる高さ
+            final overlap = ReaderOverlap.topOf(context);
+
             return SingleChildScrollView(
               key: PageStorageKey<String>(
                 'novel_horizontal_${workId}_$episode',
@@ -331,17 +345,32 @@ class NovelContentBody extends HookWidget {
                   ),
                   child: SizedBox(
                     width: double.infinity,
-                    child: RepaintBoundary(
-                      child: DefaultTextStyle(
-                        style: textStyle,
-                        child: NovelContentView(
-                          elements: contentData,
-                          isRubyEnabled: settingsData.isRubyEnabled,
-                          highlightStart: highlightStart,
-                          highlightEnd: highlightEnd,
-                          highlightColor: highlightColor,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 話の先頭に、操作バーが重なる高さぶんの余白を入れておく
+                        // （先頭の数行が、操作バーの下に隠れたままにならない
+                        // ように）。読み進めれば、本文と一緒に流れていく
+                        if (overlap > 0)
+                          _EpisodeHeading(
+                            height: overlap,
+                            heading: heading,
+                            color: textStyle.color,
+                          ),
+                        const SizedBox(height: 16),
+                        RepaintBoundary(
+                          child: DefaultTextStyle(
+                            style: textStyle,
+                            child: NovelContentView(
+                              elements: contentData,
+                              isRubyEnabled: settingsData.isRubyEnabled,
+                              highlightStart: highlightStart,
+                              highlightEnd: highlightEnd,
+                              highlightColor: highlightColor,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -373,5 +402,48 @@ class NovelContentBody extends HookWidget {
     return background == null
         ? body
         : ColoredBox(color: background, child: body);
+  }
+}
+
+/// 話の先頭の余白と、そこに出す題（横書きのとき）。
+///
+/// 余白の高さは、操作バーが本文に重なる高さ。操作バーを出していない間も、
+/// 話の先頭では題が見える。操作バーを出すと、ちょうどその下に隠れる
+/// （操作バーにも同じ題が出る）。
+class _EpisodeHeading extends StatelessWidget {
+  const _EpisodeHeading({
+    required this.height,
+    required this.heading,
+    required this.color,
+  });
+
+  final double height;
+  final String? heading;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = this.heading;
+    return SizedBox(
+      height: height,
+      child: heading == null || heading.isEmpty
+          ? null
+          : Align(
+              alignment: Alignment.bottomLeft,
+              child: Padding(
+                // 操作バーの題と、同じくらいの高さに置く
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  heading,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ),
+            ),
+    );
   }
 }

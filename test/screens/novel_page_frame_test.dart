@@ -379,9 +379,16 @@ void main() {
       expect(historyEpisodes(), [2, 3, 4]);
 
       // 操作バーを出すと、今の話の題になっている
+      // （同じ題は、話の先頭の余白にも出ている）
       await tester.tapAt(const Offset(200, 300));
       await tester.pumpAndSettle();
-      expect(find.text('第4話'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('第4話'),
+        ),
+        findsOneWidget,
+      );
       await drain(tester);
     });
 
@@ -511,6 +518,40 @@ void main() {
         opened,
         greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
       );
+      await drain(tester);
+    });
+
+    testWidgets('横書き: 操作バーを出していなくても、話の先頭には、その話の題が出ている', (tester) async {
+      // 話の先頭の余白に出している題
+      Finder headingOf(int episode) => find.descendant(
+        of: bodyOf(episode),
+        matching: find.text('第$episode話'),
+      );
+
+      await pumpReader(tester, insets: barsShown);
+      await deviceInsets(tester, FakeViewPadding.zero);
+      expect(find.byType(AppBar), findsNothing);
+      expect(headingOf(2), findsOneWidget);
+      final heading = tester.getRect(headingOf(2));
+
+      // 隣の話が見えてきたら、そこにはその話の題が出ている
+      final gesture = await tester.startGesture(const Offset(300, 400));
+      await gesture.moveBy(const Offset(-30, 0));
+      await gesture.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      // 隣の話の本文が読み込まれるのを待つ
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(headingOf(3), findsOneWidget);
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      // 操作バーを出すと、題は操作バーの下に隠れる（操作バーにも同じ題が出る）
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      await deviceInsets(tester, barsShown);
+      final bar = tester.getRect(find.byType(AppBar));
+      expect(heading.top, greaterThanOrEqualTo(bar.top));
+      expect(heading.bottom, lessThanOrEqualTo(bar.bottom));
       await drain(tester);
     });
 

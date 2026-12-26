@@ -184,11 +184,21 @@ void main() {
   });
 
   group('話の先頭の余白（操作バーが重なる高さぶん）', () {
+    const heading = '第1話 はじまり';
+    // スクロールできる長さの本文
+    final longContent = <NovelContentElement>[
+      NovelContentElement.plainText(
+        List.filled(200, 'これはテストの行です。').join(),
+      ),
+    ];
+
     // 読書画面の枠の中に置いたときの本文
     Future<void> pumpIn(
       WidgetTester tester, {
       required bool isVertical,
       required double overlap,
+      String? heading,
+      List<NovelContentElement>? content,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -199,7 +209,8 @@ void main() {
                 source: NovelSource.narou,
                 workId: 'n1234ab',
                 episode: 1,
-                content: AsyncData(testContent),
+                heading: heading,
+                content: AsyncData(content ?? testContent),
                 settings: AsyncData(
                   defaultTestSettings.copyWith(isVertical: isVertical),
                 ),
@@ -221,26 +232,102 @@ void main() {
     });
 
     testWidgets('先頭の余白は、読み進めると流れていく（画面には残らない）', (tester) async {
-      await pumpIn(tester, isVertical: false, overlap: 80);
-
-      final view = tester.widget<SingleChildScrollView>(
-        find.byType(SingleChildScrollView),
+      await pumpIn(
+        tester,
+        isVertical: false,
+        overlap: 80,
+        content: longContent,
       );
-      // 余白は、スクロールする中身の側にある（外側の枠は縮めない）
-      expect(view.padding?.resolve(TextDirection.ltr).top, 16 + 80);
+      final before = tester.getRect(find.byType(NovelContentView)).top;
+      // 外側の枠は縮めない（余白は、スクロールする中身の側にある）
       expect(
         tester.getRect(find.byType(SingleChildScrollView)).top,
         tester.getRect(find.byType(NovelContentBody)).top,
       );
+
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getRect(find.byType(NovelContentView)).top,
+        lessThan(before - 100),
+      );
     });
 
-    testWidgets('縦書きでは、余白を足さない（操作バーは全部の行の頭に重なるため）', (tester) async {
+    testWidgets('先頭の余白には、話の題を出す（操作バーが重なる高さの中に収める）', (tester) async {
+      await pumpIn(
+        tester,
+        isVertical: false,
+        overlap: 80,
+        heading: heading,
+      );
+
+      final body = tester.getRect(find.byType(NovelContentBody));
+      final title = tester.getRect(find.text(heading));
+      expect(title.top, greaterThanOrEqualTo(body.top));
+      expect(title.bottom, lessThanOrEqualTo(body.top + 80));
+      // 文字が潰れていない（1行ぶんの高さがある）
+      expect(title.height, greaterThanOrEqualTo(16));
+      // 本文と同じ左右の余白の内側に置く
+      expect(title.left, tester.getRect(find.byType(NovelContentView)).left);
+    });
+
+    testWidgets('題は、本文と一緒に流れていく', (tester) async {
+      await pumpIn(
+        tester,
+        isVertical: false,
+        overlap: 80,
+        heading: heading,
+        content: longContent,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SingleChildScrollView),
+          matching: find.text(heading),
+        ),
+        findsOneWidget,
+      );
+      final before = tester.getRect(find.text(heading)).top;
+
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -60),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(find.text(heading)).top, lessThan(before - 20));
+    });
+
+    testWidgets('長い題は、1行に収めて末尾を省く', (tester) async {
+      final long = List.filled(20, 'とても長い題').join();
+      await pumpIn(tester, isVertical: false, overlap: 80, heading: long);
+
+      final text = tester.widget<Text>(find.text(long));
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      expect(
+        tester.getRect(find.text(long)).right,
+        lessThanOrEqualTo(tester.getRect(find.byType(NovelContentBody)).right),
+      );
+    });
+
+    testWidgets('余白が無ければ（読書画面の枠の外など）、題は出さない', (tester) async {
+      await pumpIn(tester, isVertical: false, overlap: 0, heading: heading);
+
+      expect(find.text(heading), findsNothing);
+    });
+
+    testWidgets('縦書きでは、余白も題も足さない（操作バーは全部の行の頭に重なるため）', (tester) async {
       await pumpIn(tester, isVertical: true, overlap: 0);
       final plain = tester.getRect(find.byType(TategakiText));
 
-      await pumpIn(tester, isVertical: true, overlap: 80);
+      await pumpIn(tester, isVertical: true, overlap: 80, heading: heading);
 
       expect(tester.getRect(find.byType(TategakiText)), plain);
+      expect(find.text(heading), findsNothing);
     });
   });
 

@@ -264,6 +264,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
       episode: 1,
       settings: settings,
       content: AsyncData(elements),
+      // 話の先頭の余白に出す題（操作バーと同じもの）
+      heading: title,
       highlightStart: speaking?.start,
       highlightEnd: speaking?.end,
       navigation: navigation,

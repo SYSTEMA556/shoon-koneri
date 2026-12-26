@@ -575,6 +575,17 @@ class NovelPage extends HookConsumerWidget {
                                 workId: workId,
                                 episode: episodeNum,
                                 revised: revisedDate,
+                                // 話の先頭の余白に出す題（操作バーと同じもの）
+                                heading: buildTitle(
+                                  novelInfo,
+                                  episodeNum,
+                                  episodeListAsync.maybeWhen(
+                                    data: (episodes) => episodes
+                                        .where((e) => e.index == episodeNum)
+                                        .firstOrNull,
+                                    orElse: () => null,
+                                  ),
+                                ),
                                 navigation: navigationFor(episodeNum),
                                 // 読み上げ中の話にだけ、読んでいる文の色を付ける
                                 highlightStart: reading

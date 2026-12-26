@@ -191,6 +191,16 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('話の先頭の余白に出す題として、本の題を本文へ渡す', (tester) async {
+      await pumpReader(tester);
+
+      expect(
+        tester.widget<NovelContentBody>(find.byType(NovelContentBody)).heading,
+        'テストの本',
+      );
+      await drain(tester);
+    });
+
     testWidgets('端末のバーが出入りしても、本文の枠とページの数は変わらない', (tester) async {
       await pumpReader(tester);
       final frame = tester.getRect(find.byType(NovelContentBody));
