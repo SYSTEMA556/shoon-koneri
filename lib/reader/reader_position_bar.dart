@@ -1,8 +1,45 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 
-/// 本文の下に出す、今のページ（位置）とシークバー。
+/// シークバーの上で始まった指の動きを、位置の移動として扱うか。
+///
+/// [movement] は、押した場所からの動き。ほとんど動いていなければタップ、
+/// 横の動きのほうが大きければドラッグとして扱う。縦の動きのほうが大きい
+/// ものは、バーを横切る払い（端末のホームへ戻るスワイプなど）なので
+/// 扱わない。シークバーは端末のナビゲーションバーのすぐ上にあり、そうした
+/// 払いの通り道になる。
+bool seekBarTouchMoves(Offset movement, {required double slop}) {
+  final vertical = movement.dy.abs();
+  return vertical <= slop || vertical <= movement.dx.abs();
+}
+
+/// シークバーの上の指（押した場所からの動きと、端末に取り上げられたか）。
+@immutable
+class _SeekTouch {
+  const _SeekTouch({
+    this.origin = Offset.zero,
+    this.movement = Offset.zero,
+    this.interrupted = false,
+  });
+
+  final Offset origin;
+  final Offset movement;
+  final bool interrupted;
+
+  _SeekTouch movedTo(Offset position) =>
+      _SeekTouch(origin: origin, movement: position - origin);
+
+  _SeekTouch asInterrupted() =>
+      _SeekTouch(origin: origin, movement: movement, interrupted: true);
+
+  /// この指の動きを、位置の移動として扱うか。
+  bool moves({required double slop}) =>
+      !interrupted && seekBarTouchMoves(movement, slop: slop);
+}
+
+/// 今のページ（位置）とシークバー。
 class ReaderPositionBar extends HookWidget {
   /// コンストラクタ。
   const ReaderPositionBar({
@@ -44,6 +81,11 @@ class ReaderPositionBar extends HookWidget {
     final progress = useValueListenable(navigation.progress);
     // 指で動かしている間の値（離したときに移動する）
     final dragging = useState<double?>(null);
+    // シークバーの上の指。バーを横切る払いでは、位置を動かさない
+    final touch = useRef(const _SeekTouch());
+    final slop =
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
+    bool touchMoves() => touch.value.moves(slop: slop);
 
     final double max;
     final double value;
@@ -90,22 +132,41 @@ class ReaderPositionBar extends HookWidget {
                   inactiveTickMarkColor: Colors.transparent,
                   activeTickMarkColor: Colors.transparent,
                 ),
-                child: Slider(
-                  value: value,
-                  max: max,
-                  divisions: paged && pageCount > 1 ? pageCount - 1 : null,
-                  label: label,
-                  onChanged: enabled ? (v) => dragging.value = v : null,
-                  onChangeEnd: enabled
-                      ? (v) {
-                          dragging.value = null;
-                          if (paged) {
-                            navigation.jumpToPage(v.round());
-                          } else {
-                            navigation.seek(v, isVertical: isVertical);
+                // 指の動きは、シークバーより先にここへ届く
+                child: Listener(
+                  onPointerDown: (event) =>
+                      touch.value = _SeekTouch(origin: event.position),
+                  onPointerMove: (event) {
+                    touch.value = touch.value.movedTo(event.position);
+                    // 払いになったら、指に付けていた表示を元へ戻す
+                    if (!touchMoves()) dragging.value = null;
+                  },
+                  onPointerCancel: (_) {
+                    touch.value = touch.value.asInterrupted();
+                    dragging.value = null;
+                  },
+                  child: Slider(
+                    value: value,
+                    max: max,
+                    divisions: paged && pageCount > 1 ? pageCount - 1 : null,
+                    label: label,
+                    onChanged: enabled
+                        ? (v) {
+                            if (touchMoves()) dragging.value = v;
                           }
-                        }
-                      : null,
+                        : null,
+                    onChangeEnd: enabled
+                        ? (v) {
+                            dragging.value = null;
+                            if (!touchMoves()) return;
+                            if (paged) {
+                              navigation.jumpToPage(v.round());
+                            } else {
+                              navigation.seek(v, isVertical: isVertical);
+                            }
+                          }
+                        : null,
+                  ),
                 ),
               ),
             ),
