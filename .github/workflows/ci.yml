@@ -2,11 +2,15 @@ name: CI
 
 # フォーク用: mise 経由の Flutter インストールが失敗するため、
 # Flutter / Java を直接セットアップしてビルドする
+#
+# 軽い検査（lint とテスト）は PR と main の両方で回す。
+# 重いビルド（APK・Windows 版）は、main にマージした後だけ。
+# マージ前に確かめたいときは、Actions の画面の「Run workflow」で枝を選ぶ。
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'review/**']
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -56,6 +60,7 @@ jobs:
 
   build:
     name: Build Android APK
+    if: github.event_name != 'pull_request'
     # 最新の APK をリリースに置くため
     permissions:
       contents: write
@@ -212,6 +217,7 @@ jobs:
   # インストーラー（shoon-koneri-setup.exe）と、展開して使う zip を apk-latest に置く。
   build-windows:
     name: Build Windows
+    if: github.event_name != 'pull_request'
     permissions:
       contents: write
     runs-on: windows-latest
