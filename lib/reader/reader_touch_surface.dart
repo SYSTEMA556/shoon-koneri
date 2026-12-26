@@ -44,7 +44,7 @@ class TouchEventRecognizer extends OneSequenceGestureRecognizer {
   void handleNonAllowedPointer(PointerDownEvent event) {
     super.handleNonAllowedPointer(event);
     // すでに勝っていると、取り合いからは取り消しが来ないので、こちらから伝える
-    _emit(const TouchInterrupted());
+    _emit(const ExtraTouchPressed());
   }
 
   @override

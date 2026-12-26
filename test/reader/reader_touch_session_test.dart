@@ -163,11 +163,28 @@ void main() {
       final result = run([
         press(),
         const ArenaWon(1),
-        const TouchInterrupted(),
+        const ExtraTouchPressed(),
         lift(),
       ]);
 
-      expect(reported(result.effects), isEmpty);
+      expect(result.effects, [
+        arm,
+        const StopTracking(1),
+        const ResolveArena(1, accepted: false),
+        disarm,
+      ]);
+      expect(result.session.touch, isNull);
+    });
+
+    test('2本目の指は、追っている指がどれでも取り消す', () {
+      final result = run([press(pointer: 7), const ExtraTouchPressed()]);
+
+      expect(result.effects, [
+        arm,
+        const StopTracking(7),
+        const ResolveArena(7, accepted: false),
+        disarm,
+      ]);
       expect(result.session.touch, isNull);
     });
 
@@ -192,9 +209,11 @@ void main() {
       const idle = TouchSession();
 
       for (final event in <TouchEvent>[
-        const TouchInterrupted(),
+        const ExtraTouchPressed(),
+        const TouchInterrupted(pointer: 1),
         const ArenaWon(1),
         const ArenaLost(1),
+        move(origin + const Offset(50, 0)),
         lift(),
         const LongPressElapsed(),
       ]) {

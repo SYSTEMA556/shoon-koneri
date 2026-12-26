@@ -161,30 +161,48 @@ final class TouchPressed extends TouchEvent {
   final Duration time;
 }
 
-/// 指が動いた。
-final class TouchMoved extends TouchEvent {
+/// 追っている指があるときだけ意味のある出来事。
+///
+/// 何も追っていないときと、[concerns] が false のときは、[reduceTouch] が
+/// 入口で読み飛ばす（1つずつの出来事で、指の有無を確かめ直さない）。
+sealed class TrackedTouchEvent extends TouchEvent {
   /// コンストラクタ。
-  const TouchMoved({required this.pointer, required this.globalPosition});
+  const TrackedTouchEvent();
+
+  /// 指 [pointer] を追っているとき、この出来事を受け取るか。
+  bool concerns(int pointer) => true;
+}
+
+/// 特定の指に起きた出来事。追っている指のものだけを受け取る。
+sealed class PointerTouchEvent extends TrackedTouchEvent {
+  /// コンストラクタ。
+  const PointerTouchEvent({required this.pointer});
 
   /// 指の番号。
   final int pointer;
+
+  @override
+  bool concerns(int pointer) => pointer == this.pointer;
+}
+
+/// 指が動いた。
+final class TouchMoved extends PointerTouchEvent {
+  /// コンストラクタ。
+  const TouchMoved({required super.pointer, required this.globalPosition});
 
   /// 今の場所（画面全体での位置）。
   final Offset globalPosition;
 }
 
 /// 指が離れた。
-final class TouchLifted extends TouchEvent {
+final class TouchLifted extends PointerTouchEvent {
   /// コンストラクタ。
   const TouchLifted({
-    required this.pointer,
+    required super.pointer,
     required this.position,
     required this.globalPosition,
     required this.time,
   });
-
-  /// 指の番号。
-  final int pointer;
 
   /// 離した場所（受け口の左上からの位置）。
   final Offset position;
@@ -196,31 +214,30 @@ final class TouchLifted extends TouchEvent {
   final Duration time;
 }
 
-/// 指が取り消された（システムに奪われた、2本目の指が触れた）。
-final class TouchInterrupted extends TouchEvent {
-  /// コンストラクタ。[pointer] を省くと、追っている指がどれでも取り消す。
-  const TouchInterrupted({this.pointer});
-
-  /// 取り消された指の番号（どの指でもよければ null）。
-  final int? pointer;
+/// 指が取り消された（システムに奪われた、など）。
+final class TouchInterrupted extends PointerTouchEvent {
+  /// コンストラクタ。
+  const TouchInterrupted({required super.pointer});
 }
 
 /// ほかの部品が受け取らず、指がこちらのものに決まった。
-final class ArenaWon extends TouchEvent {
+final class ArenaWon extends PointerTouchEvent {
   /// コンストラクタ。
-  const ArenaWon(this.pointer);
-
-  /// 指の番号。
-  final int pointer;
+  const ArenaWon(int pointer) : super(pointer: pointer);
 }
 
 /// ほかの部品（スクロールやボタン）が指を受け取った。
-final class ArenaLost extends TouchEvent {
+final class ArenaLost extends PointerTouchEvent {
   /// コンストラクタ。
-  const ArenaLost(this.pointer);
+  const ArenaLost(int pointer) : super(pointer: pointer);
+}
 
-  /// 指の番号。
-  final int pointer;
+/// 追っている指のほかに、受け付けない指（2本目の指など）が触れた。
+///
+/// 追っている指がどれでも、取り消しになる。
+final class ExtraTouchPressed extends TrackedTouchEvent {
+  /// コンストラクタ。
+  const ExtraTouchPressed();
 }
 
 /// 中のスクロールが動き始めた。
@@ -260,7 +277,7 @@ final class DispatchSettled extends TouchEvent {
 }
 
 /// 長押しとみなす時間がたった。
-final class LongPressElapsed extends TouchEvent {
+final class LongPressElapsed extends TrackedTouchEvent {
   /// コンストラクタ。
   const LongPressElapsed();
 }
@@ -374,13 +391,12 @@ TouchStep reduceTouch(
   required ReaderTouchRules rules,
   required bool canPin,
 }) {
-  final touch = session.touch;
   TouchStep unchanged() => (session: session, effects: const []);
 
   switch (event) {
     case TouchPressed():
       // 指は1本だけ追う
-      if (touch != null) return unchanged();
+      if (session.touch != null) return unchanged();
       final moving = session.isContentMoving;
       return (
         session: session._withTouch(
@@ -398,47 +414,12 @@ TouchStep reduceTouch(
         effects: [if (canPin && !moving) ArmLongPress(rules.longPress)],
       );
 
-    case TouchMoved(:final pointer, :final globalPosition):
-      if (touch == null || touch.pointer != pointer) return unchanged();
-      return (
-        session: session._withTouch(touch._reaching(globalPosition)),
-        effects: const [],
-      );
-
-    case TouchLifted(:final pointer):
-      if (touch == null || touch.pointer != pointer) return unchanged();
-      final lifted = touch
-          ._reaching(event.globalPosition)
-          ._copyWith(
-            last: event.position,
-            lastTime: event.time,
-            isLifted: true,
-          );
-      // まだ勝敗が付いていなければ、このあと取り合いが決める
-      if (!lifted.hasWon) {
-        return (
-          session: session._withTouch(lifted),
-          effects: [StopTracking(pointer)],
-        );
-      }
-      return _finished(session, lifted, before: [StopTracking(pointer)]);
-
-    case ArenaWon(:final pointer):
-      if (touch == null || touch.pointer != pointer) return unchanged();
-      final won = touch._copyWith(hasWon: true);
-      if (!won.isLifted) {
-        return (session: session._withTouch(won), effects: const []);
-      }
-      return _finished(session, won);
-
-    case ArenaLost(:final pointer):
-      if (touch == null || touch.pointer != pointer) return unchanged();
-      return _cancelled(session, touch);
-
-    case TouchInterrupted(:final pointer):
-      if (touch == null) return unchanged();
-      if (pointer != null && pointer != touch.pointer) return unchanged();
-      return _cancelled(session, touch);
+    case TrackedTouchEvent():
+      // 追っている指が無いか、別の指の出来事なら、関係ない。
+      // 指の有無を確かめるのは、ここだけ
+      final touch = session.touch;
+      if (touch == null || !event.concerns(touch.pointer)) return unchanged();
+      return _reduceTracked(session, touch, event, rules);
 
     case ScrollBegan(:final source, :final byUser):
       // 指で動かし始めたものだけを数える（ページ送りなど自分の動きは数えない）
@@ -469,13 +450,58 @@ TouchStep reduceTouch(
         session: session._withScrolling(session.scrolling, justStopped: false),
         effects: const [],
       );
+  }
+}
+
+// 追っている指 [touch] に [event] が起きたあとの状態と、頼みごと。
+// ここに来るのは、[touch] に関わる出来事だけ
+TouchStep _reduceTracked(
+  TouchSession session,
+  TrackedTouch touch,
+  TrackedTouchEvent event,
+  ReaderTouchRules rules,
+) {
+  switch (event) {
+    case TouchMoved(:final globalPosition):
+      return (
+        session: session._withTouch(touch._reaching(globalPosition)),
+        effects: const [],
+      );
+
+    case TouchLifted(:final pointer):
+      final lifted = touch
+          ._reaching(event.globalPosition)
+          ._copyWith(
+            last: event.position,
+            lastTime: event.time,
+            isLifted: true,
+          );
+      // まだ勝敗が付いていなければ、このあと取り合いが決める
+      if (!lifted.hasWon) {
+        return (
+          session: session._withTouch(lifted),
+          effects: [StopTracking(pointer)],
+        );
+      }
+      return _finished(session, lifted, before: [StopTracking(pointer)]);
+
+    case ArenaWon():
+      final won = touch._copyWith(hasWon: true);
+      if (!won.isLifted) {
+        return (session: session._withTouch(won), effects: const []);
+      }
+      return _finished(session, won);
+
+    case ArenaLost():
+    case TouchInterrupted():
+    case ExtraTouchPressed():
+      return _cancelled(session, touch);
 
     case LongPressElapsed():
-      if (touch == null || touch.isLifted) return unchanged();
-      final isLongPress = rules.isLongPress(
-        travel: touch.travel,
-        held: rules.longPress,
-      );
+      // 離したあと（勝ち負けを待っている間）は、合図を出さない
+      final isLongPress =
+          !touch.isLifted &&
+          rules.isLongPress(travel: touch.travel, held: rules.longPress);
       return (
         session: session,
         effects: [if (isLongPress) const SignalLongPress()],
