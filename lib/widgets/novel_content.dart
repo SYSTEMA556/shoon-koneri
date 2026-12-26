@@ -16,6 +16,8 @@ import 'package:novelty/widgets/novel_content_view.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// 小説のコンテンツを表示するウィジェット。
+///
+/// 1話ぶんの本文を読み込んで [NovelContentBody] に渡す。
 class NovelContent extends HookConsumerWidget {
   /// コンストラクタ。
   const NovelContent({
@@ -23,11 +25,9 @@ class NovelContent extends HookConsumerWidget {
     required this.workId,
     required this.episode,
     this.revised,
-    this.isAppBarVisible = false,
     this.navigation,
     this.highlightStart,
     this.highlightEnd,
-    this.safeBottom = true,
     super.key,
   });
 
@@ -43,13 +43,6 @@ class NovelContent extends HookConsumerWidget {
   /// 改稿日時
   final String? revised;
 
-  /// AppBarが表示されているかどうか。
-  ///
-  /// `true` の場合、上部のセーフエリアはAppBarが確保するため
-  /// 本文側では上部のパディングを不要にする。
-  /// `false` の場合、本文側で上部のセーフエリアを確保する。
-  final bool isAppBarVisible;
-
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）。
   final ReaderNavigation? navigation;
 
@@ -58,9 +51,6 @@ class NovelContent extends HookConsumerWidget {
 
   /// 背景色を付ける範囲の終了（本文位置、含まない）。
   final int? highlightEnd;
-
-  /// 下のセーフエリアを本文側で取るか（下に別のバーを置く場合は false）。
-  final bool safeBottom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,19 +64,17 @@ class NovelContent extends HookConsumerWidget {
       ),
     );
 
-    return SafeArea(
-      top: !isAppBarVisible, // AppBarが表示されている場合は上は不要
-      bottom: safeBottom,
-      child: NovelContentBody(
-        source: source,
-        workId: workId,
-        episode: episode,
-        settings: settings,
-        content: contentAsync,
-        navigation: navigation,
-        highlightStart: highlightStart,
-        highlightEnd: highlightEnd,
-      ),
+    // 端末の余白（セーフエリア）は、ここでは避けない。
+    // 読書画面の枠（reader_frame.dart）が1か所で決める
+    return NovelContentBody(
+      source: source,
+      workId: workId,
+      episode: episode,
+      settings: settings,
+      content: contentAsync,
+      navigation: navigation,
+      highlightStart: highlightStart,
+      highlightEnd: highlightEnd,
     );
   }
 }

@@ -9,7 +9,9 @@ import 'package:novelty/local_library/data/local_library_models.dart';
 import 'package:novelty/local_library/data/local_library_providers.dart';
 import 'package:novelty/local_library/data/local_library_store.dart';
 import 'package:novelty/local_library/ui/local_text_reader_page.dart';
+import 'package:novelty/reader/reader_position_bar.dart';
 import 'package:novelty/utils/settings_provider.dart';
+import 'package:novelty/widgets/novel_content.dart';
 
 /// 縦書き・ページ送りの設定。
 class _PagedSettings extends Settings {
@@ -64,10 +66,16 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
 
-  Future<void> pumpReader(WidgetTester tester, {Key? key}) async {
+  Future<void> pumpReader(
+    WidgetTester tester, {
+    Key? key,
+    FakeViewPadding insets = FakeViewPadding.zero,
+  }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 800);
+    tester.view.padding = insets;
+    tester.view.viewPadding = insets;
 
     await tester.pumpWidget(
       ProviderScope(
@@ -121,6 +129,27 @@ void main() {
       await pumpReader(tester, key: const ValueKey('b'));
 
       expect(barRequests, ['隠す']);
+      await drain(tester);
+    });
+  });
+
+  group('余白', () {
+    // Web 小説の読書画面（novel_page_frame_test.dart）と同じ配置
+    testWidgets('本文も位置バーも、端末の余白を同じように避ける', (tester) async {
+      await pumpReader(
+        tester,
+        insets: const FakeViewPadding(left: 30, top: 40, right: 20, bottom: 24),
+      );
+
+      // 下の帯は画面の高さの 10%（80）。その上に位置バー（48）
+      expect(
+        tester.getRect(find.byType(NovelContentBody)),
+        const Rect.fromLTRB(30, 40, 380, 672),
+      );
+      expect(
+        tester.getRect(find.byType(ReaderPositionBar)),
+        const Rect.fromLTRB(30, 672, 380, 720),
+      );
       await drain(tester);
     });
   });

@@ -16,6 +16,7 @@ import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/reader/episode_slots.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
 import 'package:novelty/reader/reader_system_bars.dart';
@@ -474,174 +475,140 @@ class NovelPage extends HookConsumerWidget {
 
         return settings.when(
           data: (settings) {
-            return Scaffold(
-              // 本文の色調に合わせて、余白の背景も同じ色にする
-              backgroundColor: settings.colorTheme.background,
-              appBar: chrome.state.controlsVisible
-                  ? AppBar(
-                      // 本文の色調と同じ色にして、境目を作らない
-                      backgroundColor: settings.colorTheme.background,
-                      foregroundColor: settings.colorTheme.text,
-                      leading: IconButton(
-                        icon: const Icon(Icons.arrow_back),
-                        onPressed: () => Navigator.of(context).pop(),
+            return ReaderFrame(
+              background: settings.colorTheme.background,
+              controlsVisible: chrome.state.controlsVisible,
+              controls: AppBar(
+                // 本文の色調と同じ色にして、境目を作らない
+                backgroundColor: settings.colorTheme.background,
+                foregroundColor: settings.colorTheme.text,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+                title: Text(
+                  buildTitle(
+                    novelInfo,
+                    currentEpisode.value,
+                    currentEpisodeData,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                actions: [
+                  // 長押しで挟んだしおりの一覧（フォークで追加）
+                  IconButton(
+                    icon: const Icon(Icons.bookmarks_outlined),
+                    tooltip: 'しおり',
+                    onPressed: () => unawaited(onPinsPressed(settings)),
+                  ),
+                  KoneriGuideAnchor(
+                    step: KoneriGuideStep.reader,
+                    child: IconButton(
+                      icon: const Icon(Icons.record_voice_over_outlined),
+                      tooltip: '読み上げ',
+                      onPressed: () => unawaited(onReadAloudPressed(settings)),
+                    ),
+                  ),
+                  // 読みながら文字サイズ・色調などを変えられるようにする
+                  IconButton(
+                    icon: const Icon(Icons.tune),
+                    tooltip: '閲覧設定',
+                    onPressed: () => unawaited(
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ReaderSettingsPage(),
+                        ),
                       ),
-                      title: Text(
-                        buildTitle(
-                          novelInfo,
-                          currentEpisode.value,
-                          currentEpisodeData,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      actions: [
-                        // 長押しで挟んだしおりの一覧（フォークで追加）
-                        IconButton(
-                          icon: const Icon(Icons.bookmarks_outlined),
-                          tooltip: 'しおり',
-                          onPressed: () =>
-                              unawaited(onPinsPressed(settings)),
-                        ),
-                        KoneriGuideAnchor(
-                          step: KoneriGuideStep.reader,
-                          child: IconButton(
-                            icon: const Icon(Icons.record_voice_over_outlined),
-                            tooltip: '読み上げ',
-                            onPressed: () =>
-                                unawaited(onReadAloudPressed(settings)),
-                          ),
-                        ),
-                        // 読みながら文字サイズ・色調などを変えられるようにする
-                        IconButton(
-                          icon: const Icon(Icons.tune),
-                          tooltip: '閲覧設定',
-                          onPressed: () => unawaited(
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const ReaderSettingsPage(),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : null,
-              body: Column(
-                children: [
-                  Expanded(
-                    child: Stack(
-                  children: [
-                    // 本文の上の指の操作（タップ・長押し・ページ送りの動き）は、
-                    // ここ1か所で受ける
-                    ReaderTouchSurface(
+                    ),
+                  ),
+                ],
+              ),
+              // 本文の上の指の操作（タップ・長押し・ページ送りの動き）は、
+              // ここ1か所で受ける
+              content: ReaderTouchSurface(
                 isVertical: settings.isVertical,
                 zones: settings.tapZoneConfig,
                 guideOpacity: settings.tapZoneGuideOpacity / 100,
                 onIntent: (intent) => onReaderIntent(intent, settings),
                 child: Stack(
                   children: [
-                    PageView.builder(
-                      scrollDirection: settings.isVertical
-                          ? Axis.vertical
-                          : Axis.horizontal,
-                      controller: pageController,
-                      itemCount: itemCount,
-                      onPageChanged: (index) {
-                        // 枠の半分を越えた側の話を、今の話にする
-                        final arrived = episodeAtSlot(index);
-                        if (arrived == currentEpisode.value) return;
-                        currentEpisode.value = arrived;
-                        _updateHistory(ref, novelInfo, arrived);
-                      },
-                      itemBuilder: (context, index) {
-                        final episodeNum = episodeAtSlot(index);
+                    ReaderContentInsets(
+                      child: PageView.builder(
+                        scrollDirection: settings.isVertical
+                            ? Axis.vertical
+                            : Axis.horizontal,
+                        controller: pageController,
+                        itemCount: itemCount,
+                        onPageChanged: (index) {
+                          // 枠の半分を越えた側の話を、今の話にする
+                          final arrived = episodeAtSlot(index);
+                          if (arrived == currentEpisode.value) return;
+                          currentEpisode.value = arrived;
+                          _updateHistory(ref, novelInfo, arrived);
+                        },
+                        itemBuilder: (context, index) {
+                          final episodeNum = episodeAtSlot(index);
 
-                        // 指定されたエピソードかつ改稿日時が指定されている場合はそちらを優先
-                        // それ以外はNovelInfoから取得した改稿日時を使用
-                        final revisedDate =
-                            (episodeNum == episode && revised != null)
-                            ? revised
-                            : episodeMap[episodeNum];
+                          // 指定されたエピソードかつ改稿日時が指定されている場合は
+                          // そちらを優先。それ以外はNovelInfoから取得した改稿日時を使用
+                          final revisedDate =
+                              (episodeNum == episode && revised != null)
+                              ? revised
+                              : episodeMap[episodeNum];
+                          final reading = episodeNum == readingEpisode.value;
 
-                        return RepaintBoundary(
-                          // 話ごとにスクロール位置を覚えて、次に開いたとき続きから
-                          child: _EpisodeBookmarkScope(
-                            positionKey: webEpisodeKey(
-                              source,
-                              workId,
-                              episodeNum,
+                          return RepaintBoundary(
+                            // 話ごとにスクロール位置を覚えて、次に開いたとき続きから
+                            child: _EpisodeBookmarkScope(
+                              positionKey: webEpisodeKey(
+                                source,
+                                workId,
+                                episodeNum,
+                              ),
+                              mode: readingModeKey(
+                                isVertical: settings.isVertical,
+                                isPageFlip: settings.isPageFlip,
+                              ),
+                              child: NovelContent(
+                                source: source,
+                                workId: workId,
+                                episode: episodeNum,
+                                revised: revisedDate,
+                                navigation: navigationFor(episodeNum),
+                                // 読み上げ中の話にだけ、読んでいる文の色を付ける
+                                highlightStart: reading
+                                    ? speaking?.start
+                                    : null,
+                                highlightEnd: reading ? speaking?.end : null,
+                              ),
                             ),
-                            mode: readingModeKey(
-                              isVertical: settings.isVertical,
-                              isPageFlip: settings.isPageFlip,
-                            ),
-                            child: NovelContent(
-                            source: source,
-                            workId: workId,
-                            episode: episodeNum,
-                            revised: revisedDate,
-                            isAppBarVisible: chrome.state.controlsVisible,
-                            // 下は位置表示のバーが場所を取る
-                            safeBottom: false,
-                            navigation: navigationFor(episodeNum),
-                            // 読み上げ中の話にだけ、読んでいる文の色を付ける
-                            highlightStart: episodeNum == readingEpisode.value
-                                ? speaking?.start
-                                : null,
-                            highlightEnd: episodeNum == readingEpisode.value
-                                ? speaking?.end
-                                : null,
-                          ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                     // 縦書きモード時、ホームジェスチャーとの競合を防ぐためシールドを表示
                     if (settings.isVertical) const GestureShield(),
                   ],
                 ),
               ),
-                    // 読み上げ中（一時停止中を含む）は操作ボタンを出す
-                    // （本文ではないので、指の受け口の外に置く）
-                    if (readAloud.value case final controller?
-                        when controller.isActive)
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 8,
-                        child: ReadAloudBar(controller: controller),
-                      ),
-                  ],
-                ),
-                  ),
-                  // 今の話の中のページ（位置）とシークバー
-                  ReaderPositionBar(
-                    key: ValueKey(currentEpisode.value),
-                    navigation: navigationFor(currentEpisode.value),
-                    isVertical: settings.isVertical,
-                    isPageFlip: settings.isPageFlip,
-                    textColor: settings.colorTheme.text,
-                    controlsVisible: chrome.state.controlsVisible,
-                    onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
-                  ),
-                  // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
-                  // シークバーに触れないようにする（帯の高さは設定で変えられる）
-                  Builder(
-                    builder: (context) {
-                      final guard = ReaderBottomGuard.heightOf(
-                        context,
-                        settings.bottomGuardPercent,
-                      );
-                      return SizedBox(
-                        height: guard,
-                        child: Stack(
-                          children: [ReaderBottomGuard(height: guard)],
-                        ),
-                      );
-                    },
-                  ),
-                ],
+              // 今の話の中のページ（位置）とシークバー
+              positionBar: ReaderPositionBar(
+                key: ValueKey(currentEpisode.value),
+                navigation: navigationFor(currentEpisode.value),
+                isVertical: settings.isVertical,
+                isPageFlip: settings.isPageFlip,
+                textColor: settings.colorTheme.text,
+                controlsVisible: chrome.state.controlsVisible,
+                onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
+              // 読み上げ中（一時停止中を含む）は操作ボタンを出す
+              readAloudBar: switch (readAloud.value) {
+                final controller? when controller.isActive => ReadAloudBar(
+                  controller: controller,
+                ),
+                _ => null,
+              },
+              bottomGuardPercent: settings.bottomGuardPercent,
             );
           },
           loading: () => Scaffold(

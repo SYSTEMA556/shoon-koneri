@@ -333,18 +333,8 @@ void main() {
           )
           .first;
 
-      SafeArea novelContentSafeArea() => tester.widget<SafeArea>(
-        find
-            .ancestor(
-              of: find.byType(NovelContentBody),
-              matching: find.byType(SafeArea),
-            )
-            .first,
-      );
-
-      // Assert: AppBarが無い分、本文側SafeAreaが上部セーフエリアを担い、
+      // Assert: AppBarが無い分、本文側が上部セーフエリアを避け、
       // 本文の上端がステータスバー直下（24px）から始まる
-      expect(novelContentSafeArea().top, isTrue);
       expect(tester.getTopLeft(bodyScrollView()).dy, 24);
 
       // Act: タップでAppBarを表示
@@ -355,7 +345,6 @@ void main() {
       // Assert: AppBar表示時は本文の上端がAppBarの下端に一致する。
       // SafeAreaが二重に効く（ダブルパディング）ことがあれば
       // 本文がAppBar下端より下にずれるため、この検証で検出できる
-      expect(novelContentSafeArea().top, isFalse);
       expect(
         tester.getTopLeft(bodyScrollView()).dy,
         tester.getBottomLeft(find.byType(AppBar)).dy,

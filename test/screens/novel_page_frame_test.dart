@@ -7,6 +7,7 @@ import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/bookmarks/web_pins.dart';
 import 'package:novelty/models/episode.dart';
 import 'package:novelty/models/novel_info.dart';
+import 'package:novelty/reader/reader_position_bar.dart';
 import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/screens/novel_page.dart';
 import 'package:novelty/sites/novel_source.dart';
@@ -98,10 +99,13 @@ void main() {
     bool isPageFlip = false,
     int episode = 2,
     int totalEpisodes = 5,
+    FakeViewPadding insets = FakeViewPadding.zero,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 800);
+    tester.view.padding = insets;
+    tester.view.viewPadding = insets;
 
     await tester.pumpWidget(
       ProviderScope(
@@ -393,6 +397,27 @@ void main() {
           writer: anyNamed('writer'),
           lastEpisode: anyNamed('lastEpisode'),
         ),
+      );
+      await drain(tester);
+    });
+  });
+
+  group('余白', () {
+    // 手持ちの本の読書画面（local_text_reader_frame_test.dart）と同じ配置
+    testWidgets('本文も位置バーも、端末の余白を同じように避ける', (tester) async {
+      await pumpReader(
+        tester,
+        insets: const FakeViewPadding(left: 30, top: 40, right: 20, bottom: 24),
+      );
+
+      // 下の帯は画面の高さの 10%（80）。その上に位置バー（48）
+      expect(
+        tester.getRect(bodyOf(2)),
+        const Rect.fromLTRB(30, 40, 380, 672),
+      );
+      expect(
+        tester.getRect(find.byType(ReaderPositionBar)),
+        const Rect.fromLTRB(30, 672, 380, 720),
       );
       await drain(tester);
     });
