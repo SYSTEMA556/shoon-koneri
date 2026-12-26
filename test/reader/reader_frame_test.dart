@@ -13,11 +13,18 @@ void main() {
     bool controlsVisible = false,
     bool readAloud = false,
     int bottomGuardPercent = 10,
+    double bottomInset = 24,
+    double hiddenBottomBarHeight = 0,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 800);
-    const insets = FakeViewPadding(left: 30, top: 40, right: 20, bottom: 24);
+    final insets = FakeViewPadding(
+      left: 30,
+      top: 40,
+      right: 20,
+      bottom: bottomInset,
+    );
     tester.view.padding = insets;
     tester.view.viewPadding = insets;
 
@@ -35,6 +42,7 @@ void main() {
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
           bottomGuardPercent: bottomGuardPercent,
+          hiddenBottomBarHeight: hiddenBottomBarHeight,
         ),
       ),
     );
@@ -68,6 +76,33 @@ void main() {
       // 割合のほうが大きければ、割合（800 の 20% = 160）
       await pumpFrame(tester, bottomGuardPercent: 20);
       expect(tester.getRect(find.byKey(positionKey)).bottom, 640);
+    });
+
+    testWidgets('端末のバーを隠していて余白が 0 と届いても、下の帯は隠す前のバーの高さを空ける', (
+      tester,
+    ) async {
+      await pumpFrame(
+        tester,
+        bottomGuardPercent: 0,
+        bottomInset: 0,
+        hiddenBottomBarHeight: 48,
+      );
+
+      expect(tester.getRect(find.byKey(positionKey)).bottom, 752);
+    });
+
+    testWidgets('端末のバーが出ている間と隠れたあとで、位置バーの場所は変わらない', (tester) async {
+      await pumpFrame(tester, bottomGuardPercent: 0, bottomInset: 48);
+      final shown = tester.getRect(find.byKey(positionKey));
+
+      await pumpFrame(
+        tester,
+        bottomGuardPercent: 0,
+        bottomInset: 0,
+        hiddenBottomBarHeight: 48,
+      );
+
+      expect(tester.getRect(find.byKey(positionKey)), shown);
     });
 
     testWidgets('下の帯に触れても、本文には届かない', (tester) async {

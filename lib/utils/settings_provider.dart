@@ -37,7 +37,7 @@ class AppSettings {
     this.tapZoneReversed = false,
     this.tapZoneDisablePrevious = false,
     this.tapZoneGuideOpacity = 0,
-    this.bottomGuardPercent = 10,
+    this.bottomGuardPercent = defaultBottomGuardPercent,
     this.rankingCardView = false,
     this.adultSitesEnabled = false,
     this.localGridEnabled = false,
@@ -134,11 +134,18 @@ class AppSettings {
   /// ページボタンの領域を本文の上に薄く表示する濃さ（%。0 で非表示）。
   final int tapZoneGuideOpacity;
 
-  /// 読書画面の下に空けておく、触っても何も起きない帯の高さ
-  /// （画面の高さに対する%。0 で空けない）。フォークで追加。
+  /// [bottomGuardPercent] の既定値。
+  ///
+  /// 帯は、端末の下のバー（戻る・ホームのボタン）の高さぶんは必ず空く。
+  /// 端末ごとに必要なぶんはそれで足りるので、既定では広げない（0%）。
+  static const int defaultBottomGuardPercent = 0;
+
+  /// 読書画面の下に空けておく、触っても何も起きない帯を、端末の下のバーの
+  /// 高さより広げたいときの高さ（画面の高さに対する%）。フォークで追加。
   ///
   /// Android の戻る・ホームのボタンやジェスチャーを使うときに、
   /// 誤ってページが進んだりシークバーが動いたりしないようにする。
+  /// 帯の高さは、この割合ぶんと、端末の下のバーの高さの、大きいほう。
   final int bottomGuardPercent;
 
   /// ランキングをカード（2列）で表示するか。フォークで追加。
@@ -352,7 +359,9 @@ class Settings extends _$Settings {
         await repo.getBool(_tapZoneDisablePreviousKey) ?? false;
     final tapZoneGuideOpacity =
         await repo.getInt(_tapZoneGuideOpacityKey) ?? 0;
-    final bottomGuardPercent = await repo.getInt(_bottomGuardPercentKey) ?? 10;
+    final bottomGuardPercent =
+        await repo.getInt(_bottomGuardPercentKey) ??
+        AppSettings.defaultBottomGuardPercent;
     final rankingCardView = await repo.getBool(_rankingCardViewKey) ?? false;
     final adultSitesEnabled =
         await repo.getBool(_adultSitesEnabledKey) ?? false;

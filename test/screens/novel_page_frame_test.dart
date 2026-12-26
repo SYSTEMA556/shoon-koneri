@@ -410,15 +410,33 @@ void main() {
         insets: const FakeViewPadding(left: 30, top: 40, right: 20, bottom: 24),
       );
 
-      // 下の帯は画面の高さの 10%（80）。その上に位置バー（48）
+      // 下の帯は、端末の下のバーの高さ（24）。その上に位置バー（48）
       expect(
         tester.getRect(bodyOf(2)),
-        const Rect.fromLTRB(30, 40, 380, 672),
+        const Rect.fromLTRB(30, 40, 380, 728),
       );
       expect(
         tester.getRect(find.byType(ReaderPositionBar)),
-        const Rect.fromLTRB(30, 672, 380, 720),
+        const Rect.fromLTRB(30, 728, 380, 776),
       );
+      await drain(tester);
+    });
+
+    testWidgets('端末のバーが隠れて下の余白が 0 と届いても、位置バーと本文の下の端は動かない', (
+      tester,
+    ) async {
+      // 開いた時点では、端末の下のバー（48）が出ている
+      await pumpReader(tester, insets: const FakeViewPadding(bottom: 48));
+      final bar = tester.getRect(find.byType(ReaderPositionBar));
+      expect(bar.bottom, 800 - 48);
+
+      // バーが隠れると、余白は 0 と届く
+      tester.view.padding = FakeViewPadding.zero;
+      tester.view.viewPadding = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(find.byType(ReaderPositionBar)), bar);
+      expect(tester.getRect(bodyOf(2)).bottom, bar.top);
       await drain(tester);
     });
 

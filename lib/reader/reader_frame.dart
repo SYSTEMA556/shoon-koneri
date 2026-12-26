@@ -26,6 +26,7 @@ class ReaderFrame extends StatelessWidget {
     required this.content,
     required this.positionBar,
     required this.bottomGuardPercent,
+    this.hiddenBottomBarHeight = 0,
     this.ink,
     this.readAloudBar,
     super.key,
@@ -61,15 +62,28 @@ class ReaderFrame extends StatelessWidget {
   /// 今のページ（位置）とシークバー。
   final Widget positionBar;
 
-  /// 下の帯の高さ（画面の高さに対する割合、%）。
+  /// 下の帯を、端末の下のバーの高さより広げたいときの高さ
+  /// （画面の高さに対する割合、%）。
+  ///
+  /// 帯は端末の下のバーの高さより低くはならないので、広げないなら 0%。
   final int bottomGuardPercent;
+
+  /// 隠れている下のバーのために空けておく高さ（useReaderSystemBars が返す）。
+  ///
+  /// 読書中はバーを隠していて、端末からは「下のバーは無い」と届く。
+  /// 下の帯は、バーがまた出てくる場所として、この高さを空けておく。
+  final double hiddenBottomBarHeight;
 
   /// 読み上げの操作（読み上げていなければ null）。
   final Widget? readAloudBar;
 
   @override
   Widget build(BuildContext context) {
-    final guard = ReaderBottomGuard.heightOf(context, bottomGuardPercent);
+    final guard = ReaderBottomGuard.heightOf(
+      context,
+      bottomGuardPercent,
+      hiddenBarHeight: hiddenBottomBarHeight,
+    );
     final readAloudBar = this.readAloudBar;
     return Scaffold(
       // 本文の色調に合わせて、余白の背景も同じ色にする

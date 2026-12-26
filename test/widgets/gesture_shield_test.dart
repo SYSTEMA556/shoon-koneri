@@ -280,60 +280,98 @@ void main() {
     });
   });
 
-    group('下の帯（フォークで追加）', () {
-      Future<double> guardOf(
-        WidgetTester tester, {
-        required int percent,
-        double systemBottom = 0,
-      }) async {
-        late double value;
-        await tester.pumpWidget(
-          MediaQuery(
-            data: MediaQueryData(
-              size: const Size(400, 800),
-              viewPadding: EdgeInsets.only(bottom: systemBottom),
-            ),
-            child: Builder(
-              builder: (context) {
-                value = ReaderBottomGuard.heightOf(context, percent);
-                return const SizedBox();
-              },
-            ),
+  group('下の帯（フォークで追加）', () {
+    Future<double> guardOf(
+      WidgetTester tester, {
+      required int percent,
+      double systemBottom = 0,
+      double gestureBottom = 0,
+      double hiddenBarHeight = 0,
+    }) async {
+      late double value;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: const Size(400, 800),
+            viewPadding: EdgeInsets.only(bottom: systemBottom),
+            systemGestureInsets: EdgeInsets.only(bottom: gestureBottom),
           ),
-        );
-        return value;
-      }
-
-      testWidgets('画面の高さの割合で決まる', (tester) async {
-        expect(await guardOf(tester, percent: 10), 80);
-      });
-
-      testWidgets('システムのボタンの領域より低くはしない', (tester) async {
-        expect(await guardOf(tester, percent: 5, systemBottom: 48), 48);
-        expect(await guardOf(tester, percent: 0, systemBottom: 48), 48);
-      });
-
-      testWidgets('帯の中のタップは、下の画面に届かない', (tester) async {
-        var tapped = false;
-        await tester.pumpWidget(
-          MaterialApp(
-            home: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => tapped = true,
-              child: const Stack(
-                children: [
-                  SizedBox.expand(),
-                  ReaderBottomGuard(height: 100),
-                ],
-              ),
-            ),
+          child: Builder(
+            builder: (context) {
+              value = ReaderBottomGuard.heightOf(
+                context,
+                percent,
+                hiddenBarHeight: hiddenBarHeight,
+              );
+              return const SizedBox();
+            },
           ),
-        );
-        final size = tester.getSize(find.byType(Stack).first);
-        await tester.tapAt(Offset(size.width / 2, size.height - 20));
-        expect(tapped, isFalse);
-        await tester.tapAt(Offset(size.width / 2, 100));
-        expect(tapped, isTrue);
-      });
+        ),
+      );
+      return value;
+    }
+
+    testWidgets('画面の高さの割合で決まる', (tester) async {
+      expect(await guardOf(tester, percent: 10), 80);
     });
+
+    testWidgets('システムのボタンの領域より低くはしない', (tester) async {
+      expect(await guardOf(tester, percent: 5, systemBottom: 48), 48);
+      expect(await guardOf(tester, percent: 0, systemBottom: 48), 48);
+    });
+
+    testWidgets('システムのジェスチャーの領域より低くもしない', (tester) async {
+      expect(
+        await guardOf(tester, percent: 0, systemBottom: 24, gestureBottom: 32),
+        32,
+      );
+      expect(
+        await guardOf(tester, percent: 0, systemBottom: 48, gestureBottom: 32),
+        48,
+      );
+    });
+
+    testWidgets('端末のバーを隠していて 0 と届く間は、隠す前の高さを空ける', (tester) async {
+      expect(await guardOf(tester, percent: 0, hiddenBarHeight: 48), 48);
+      // 割合のほうが大きければ、割合
+      expect(await guardOf(tester, percent: 10, hiddenBarHeight: 48), 80);
+      // 今届いている高さのほうが大きければ、そちら
+      expect(
+        await guardOf(
+          tester,
+          percent: 0,
+          systemBottom: 60,
+          hiddenBarHeight: 48,
+        ),
+        60,
+      );
+    });
+
+    testWidgets('端末のバーが無く、割合も 0 なら、空けない', (tester) async {
+      expect(await guardOf(tester, percent: 0), 0);
+    });
+
+    testWidgets('帯の中のタップは、下の画面に届かない', (tester) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => tapped = true,
+            child: const Stack(
+              children: [
+                SizedBox.expand(),
+                ReaderBottomGuard(height: 100),
+              ],
+            ),
+          ),
+        ),
+      );
+      final size = tester.getSize(find.byType(Stack).first);
+      await tester.tapAt(Offset(size.width / 2, size.height - 20));
+      expect(tapped, isFalse);
+      await tester.tapAt(Offset(size.width / 2, 100));
+      expect(tapped, isTrue);
+    });
+  });
 }

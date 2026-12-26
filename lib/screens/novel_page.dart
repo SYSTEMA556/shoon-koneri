@@ -65,8 +65,9 @@ class NovelPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // この画面を開いている間、端末のバーを隠す
-    useReaderSystemBars(ref);
+    // この画面を開いている間、端末のバーを隠す。
+    // 隠す前の下のバーの高さは、下の帯の高さに使う
+    final hiddenBottomBarHeight = useReaderSystemBars(ref);
     final novelInfoAsync = ref.watch(
       novelInfoWithCacheProvider(source, workId),
     );
@@ -610,6 +611,7 @@ class NovelPage extends HookConsumerWidget {
                 _ => null,
               },
               bottomGuardPercent: settings.bottomGuardPercent,
+              hiddenBottomBarHeight: hiddenBottomBarHeight,
             );
           },
           loading: () => Scaffold(

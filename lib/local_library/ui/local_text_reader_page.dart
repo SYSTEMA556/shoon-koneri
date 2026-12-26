@@ -188,8 +188,9 @@ class LocalTextReaderPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // この画面を開いている間、端末のバーを隠す
-    useReaderSystemBars(ref);
+    // この画面を開いている間、端末のバーを隠す。
+    // 隠す前の下のバーの高さは、下の帯の高さに使う
+    final hiddenBottomBarHeight = useReaderSystemBars(ref);
     final settings = ref.watch(settingsProvider);
     // 操作バーの表示（本文に集中できるよう、初めは隠す）。
     // 書き換えは reduceReaderChrome に任せ、ここからは操作を伝えるだけ
@@ -210,7 +211,9 @@ class LocalTextReaderPage extends HookConsumerWidget {
     final zones = settingsValue?.tapZoneConfig;
     final guideOpacity = (settingsValue?.tapZoneGuideOpacity ?? 0) / 100;
     // 画面の下に空けておく、触っても何も起きない帯の高さ（画面の高さの %）
-    final bottomGuardPercent = settingsValue?.bottomGuardPercent ?? 10;
+    final bottomGuardPercent =
+        settingsValue?.bottomGuardPercent ??
+        AppSettings.defaultBottomGuardPercent;
     final mode = readingModeKey(isVertical: isVertical, isPageFlip: isPageFlip);
 
     void closeSample() {
@@ -431,6 +434,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
           ? ReadAloudBar(controller: readAloud)
           : null,
       bottomGuardPercent: bottomGuardPercent,
+      hiddenBottomBarHeight: hiddenBottomBarHeight,
     );
   }
 

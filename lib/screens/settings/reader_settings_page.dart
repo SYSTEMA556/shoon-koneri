@@ -804,13 +804,16 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
         ListTile(
           title: Text(
             settings.bottomGuardPercent == 0
-                ? '画面下の誤操作よけ: なし'
+                ? '画面下の誤操作よけ: 端末のボタンの高さ'
                 : '画面下の誤操作よけ: 下から${settings.bottomGuardPercent}%',
           ),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('戻る・ホームのボタンを押すときに、ページ送りやシークバーが反応しないようにします'),
+              const Text(
+                '戻る・ホームのボタンを押すときに、ページ送りやシークバーが反応しないようにします。'
+                'いちばん左は、端末のボタンの高さだけ空けます',
+              ),
               Slider(
                 value: settings.bottomGuardPercent.clamp(0, 20).toDouble(),
                 max: 20,
