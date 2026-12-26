@@ -222,4 +222,26 @@ void main() {
       expect(defaults.longPress, const Duration(milliseconds: 500));
     });
   });
+
+  group('reduceReaderChrome（操作バーの表示）', () {
+    const hidden = ReaderChrome();
+    const shown = ReaderChrome(controlsVisible: true);
+
+    test('メニューの操作で、出す・隠すが入れ替わる', () {
+      expect(reduceReaderChrome(hidden, ReaderIntent.menu), shown);
+      expect(reduceReaderChrome(shown, ReaderIntent.menu), hidden);
+    });
+
+    test('ほかの操作では変わらない', () {
+      for (final intent in [
+        ReaderIntent.none,
+        ReaderIntent.next,
+        ReaderIntent.previous,
+        ReaderIntent.pin,
+      ]) {
+        expect(reduceReaderChrome(hidden, intent), same(hidden));
+        expect(reduceReaderChrome(shown, intent), same(shown));
+      }
+    });
+  });
 }

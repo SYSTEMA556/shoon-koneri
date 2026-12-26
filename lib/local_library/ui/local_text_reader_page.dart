@@ -187,9 +187,15 @@ class LocalTextReaderPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
-    // 本文に集中できるよう初期状態はAppBarを隠す
-    final isAppBarVisible = useState(
-      KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
+    // 操作バーの表示（本文に集中できるよう、初めは隠す）。
+    // 書き換えは reduceReaderChrome に任せ、ここからは操作を伝えるだけ
+    final chrome = useReducer(
+      reduceReaderChrome,
+      initialState: ReaderChrome(
+        controlsVisible:
+            KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
+      ),
+      initialAction: ReaderIntent.none,
     );
     final settingsValue = settings.value;
     final isVertical = settingsValue?.isVertical ?? false;
@@ -268,11 +274,13 @@ class LocalTextReaderPage extends HookConsumerWidget {
 
     // 本文の上の指の操作を実行する（何の操作かは reader_touch.dart が決める）
     void onReaderIntent(ReaderIntent intent) {
+      // 表示の状態は、決まりに任せる
+      chrome.dispatch(intent);
+      // ページ送りとしおりは、外への働きかけ
       switch (intent) {
         case ReaderIntent.none:
-          return;
         case ReaderIntent.menu:
-          isAppBarVisible.value = !isAppBarVisible.value;
+          return;
         case ReaderIntent.next:
         case ReaderIntent.previous:
           navigation.move(
@@ -334,7 +342,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
     return Scaffold(
       // 本文の色調に合わせて、余白やバーの背景も同じ色にする
       backgroundColor: settingsValue?.colorTheme.background,
-      appBar: isAppBarVisible.value
+      appBar: chrome.state.controlsVisible
           ? AppBar(
               // 本文の色調（生成り・ダークなど）と同じ色にして、境目を作らない
               backgroundColor: settingsValue?.colorTheme.background,
@@ -417,7 +425,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
                   canPin: id != null,
                   onIntent: onReaderIntent,
                   child: SafeArea(
-                    top: !isAppBarVisible.value,
+                    top: !chrome.state.controlsVisible,
                     bottom: false,
                     child: body,
                   ),
@@ -442,9 +450,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
                 isVertical: isVertical,
                 isPageFlip: settingsValue?.isPageFlip ?? false,
                 textColor: settingsValue?.colorTheme.text,
-                controlsVisible: isAppBarVisible.value,
-                onToggleControls: () =>
-                    isAppBarVisible.value = !isAppBarVisible.value,
+                controlsVisible: chrome.state.controlsVisible,
+                onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
             ),
           ),

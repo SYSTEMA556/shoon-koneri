@@ -61,6 +61,43 @@ enum ReaderIntent {
   pin,
 }
 
+/// 読書画面の、本文のまわりの表示の状態。
+///
+/// 書き換えるのは [reduceReaderChrome] だけ。
+@immutable
+class ReaderChrome {
+  /// コンストラクタ。本文に集中できるよう、初めは隠しておく。
+  const ReaderChrome({this.controlsVisible = false});
+
+  /// 操作バー（上のバーと、下の位置表示の操作）を出しているか。
+  final bool controlsVisible;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReaderChrome && other.controlsVisible == controlsVisible;
+
+  @override
+  int get hashCode => controlsVisible.hashCode;
+
+  @override
+  String toString() => 'ReaderChrome(controlsVisible: $controlsVisible)';
+}
+
+/// [chrome] が、操作 [intent] のあとどうなるかを返す。
+///
+/// 表示を変えるのはメニューの操作だけ。ページ送りとしおりは、表示の状態ではなく
+/// 外への働きかけなので、画面の側が実行する。
+ReaderChrome reduceReaderChrome(ReaderChrome chrome, ReaderIntent intent) =>
+    switch (intent) {
+      ReaderIntent.menu => ReaderChrome(
+        controlsVisible: !chrome.controlsVisible,
+      ),
+      ReaderIntent.none ||
+      ReaderIntent.next ||
+      ReaderIntent.previous ||
+      ReaderIntent.pin => chrome,
+    };
+
 /// タップ・長押しとみなす境目。
 @immutable
 class ReaderTouchRules {
