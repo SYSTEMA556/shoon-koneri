@@ -86,8 +86,8 @@ lib/
 | 索引 | `local_library/data/shelf_index.dart` | 連続再生で1冊だけ引くための SQLite 索引（`works.json` から作り直せる） | SQLite・Isolate |
 | 状態機械 | `read_aloud/read_aloud_controller.dart` | 再生・一時停止・移動、先読み、世代管理 | 静的フック経由のみ |
 | 純粋ロジック | `read_aloud/read_aloud_remote.dart` | ボタン・割り込みを操作に置き換える規則 | なし |
-| 純粋ロジック | `reader/reader_touch.dart`・`reader_navigation.dart` の `pageTarget` など | 読書画面の指の動き（タップ・長押し・動き）を操作に置き換える規則、ページ移動の行き先の計算 | なし |
-| 受け口 | `reader/reader_touch_surface.dart` | 本文の上の指を1か所で受け、スクロールやボタンが受け取らなかったものだけを記録にして規則へ渡す | 振動（長押しの合図） |
+| 純粋ロジック | `reader/reader_touch.dart`・`reader_touch_session.dart`・`page_turn.dart` | 読書画面の指の操作とページ移動の決まり。状態は不変の値で持ち、`(状態, 出来事) → (新しい状態, 頼みごと)` を返す関数（`reduceTouch`・`reducePageTurn`・`reduceReaderChrome`）だけが書き換える | なし |
+| 受け口 | `reader/reader_touch_surface.dart`・`reader_navigation.dart` | 起きたこと（指・スクロール・移動の終わり）を出来事にして上の関数へ渡し、返ってきた頼みごと（振動・待ち・ページを動かす）を実行する。判断はしない | 振動（長押しの合図） |
 | 端末連携 | `read_aloud/read_aloud_media.dart` | メディアセッション・音のフォーカス | audio_service / audio_session |
 | 端末連携 | `read_aloud/voicevox/voicevox_engine.dart` ↔ `VoicevoxBridge.kt` / `voicevox_desktop.dart` | VOICEVOX の合成と再生 | MethodChannel / FFI |
 | 永続化 | `backup/novelty_local_backup.dart` | `reader/`・`local_library/` の JSON を zip に | ファイルのみ |

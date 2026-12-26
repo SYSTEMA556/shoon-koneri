@@ -2,7 +2,8 @@
 ///
 /// 端末の機能にも画面の部品にも触らない純粋な Dart で、テストで振る舞いを
 /// 固定している。指の動きの記録（[TouchTrace]）は
-/// `reader_touch_surface.dart` が作り、ここでは「それが何の操作か」だけを決める。
+/// `reader_touch_session.dart` が組み立て、ここでは「それが何の操作か」と
+/// 「操作のあと、まわりの表示がどうなるか」だけを決める。
 library;
 
 import 'dart:ui' show Offset, Size;
