@@ -7,24 +7,23 @@ void main() {
   const positionKey = ValueKey('position');
   const readAloudKey = ValueKey('readAloud');
 
-  // 400x800 の画面。端末の余白は 左30・上40・右20・下24
+  // 端末のバーが出ているとき（状態バー 24・ナビゲーションバー 48）と、隠れているとき
+  const barsShown = FakeViewPadding(top: 24, bottom: 48);
+  const barsHidden = FakeViewPadding.zero;
+
+  // 400x800 の画面に枠を出す。同じ枠のまま、端末から届く余白や表示を変えられる
   Future<void> pumpFrame(
     WidgetTester tester, {
+    FakeViewPadding insets = barsHidden,
+    Size size = const Size(400, 800),
     bool controlsVisible = false,
     bool readAloud = false,
-    int bottomGuardPercent = 10,
-    double bottomInset = 24,
-    double hiddenBottomBarHeight = 0,
+    int bottomGuardPercent = 0,
+    VoidCallback? onContentTap,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 800);
-    final insets = FakeViewPadding(
-      left: 30,
-      top: 40,
-      right: 20,
-      bottom: bottomInset,
-    );
+    tester.view.physicalSize = size;
     tester.view.padding = insets;
     tester.view.viewPadding = insets;
 
@@ -34,111 +33,59 @@ void main() {
           background: Colors.white,
           controlsVisible: controlsVisible,
           controls: AppBar(title: const Text('操作バー')),
-          content: const ReaderContentInsets(
-            child: SizedBox.expand(key: contentKey),
+          content: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onContentTap,
+            child: const ReaderContentInsets(
+              child: SizedBox.expand(key: contentKey),
+            ),
           ),
           positionBar: const SizedBox(key: positionKey, height: 48),
           readAloudBar: readAloud
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
           bottomGuardPercent: bottomGuardPercent,
-          hiddenBottomBarHeight: hiddenBottomBarHeight,
         ),
       ),
     );
   }
 
-  group('ReaderFrame（読書画面の枠）', () {
-    testWidgets('本文は、上と左右の端末の余白を避け、下は位置バーの上まで使う', (tester) async {
+  Rect contentRect(WidgetTester tester) =>
+      tester.getRect(find.byKey(contentKey));
+
+  group('読んでいる間（操作バーを出していない）', () {
+    testWidgets('本文が画面いっぱいを使い、位置バーも操作バーも出さない', (tester) async {
       await pumpFrame(tester);
 
-      // 下の帯は画面の高さの 10%（80）。その上に位置バー（48）
-      expect(
-        tester.getRect(find.byKey(contentKey)),
-        const Rect.fromLTRB(30, 40, 380, 672),
-      );
+      expect(contentRect(tester), const Rect.fromLTRB(0, 0, 400, 800));
+      expect(find.byKey(positionKey), findsNothing);
+      expect(find.byType(AppBar), findsNothing);
     });
 
-    testWidgets('位置バーは、左右の余白を避けて、下の帯のすぐ上に置く', (tester) async {
+    testWidgets('本文は、端末のバーが隠れていても届く余白（欠き込みなど）だけを避ける', (tester) async {
+      await pumpFrame(
+        tester,
+        insets: const FakeViewPadding(left: 30, top: 40, right: 20),
+      );
+
+      expect(contentRect(tester), const Rect.fromLTRB(30, 40, 380, 800));
+    });
+
+    testWidgets('読み始めに端末のバーが出ていても、隠れたら本文が広がる', (tester) async {
+      await pumpFrame(tester, insets: barsShown);
+      expect(contentRect(tester), const Rect.fromLTRB(0, 24, 400, 752));
+
       await pumpFrame(tester);
 
-      expect(
-        tester.getRect(find.byKey(positionKey)),
-        const Rect.fromLTRB(30, 672, 380, 720),
-      );
+      expect(contentRect(tester), const Rect.fromLTRB(0, 0, 400, 800));
     });
 
-    testWidgets('下の帯は、端末の下の領域と、画面の高さの割合の大きいほうを空ける', (tester) async {
-      // 割合が 0 なら、端末の下の領域（24）だけ
-      await pumpFrame(tester, bottomGuardPercent: 0);
-      expect(tester.getRect(find.byKey(positionKey)).bottom, 776);
-
-      // 割合のほうが大きければ、割合（800 の 20% = 160）
-      await pumpFrame(tester, bottomGuardPercent: 20);
-      expect(tester.getRect(find.byKey(positionKey)).bottom, 640);
-    });
-
-    testWidgets('端末のバーを隠していて余白が 0 と届いても、下の帯は隠す前のバーの高さを空ける', (
-      tester,
-    ) async {
-      await pumpFrame(
-        tester,
-        bottomGuardPercent: 0,
-        bottomInset: 0,
-        hiddenBottomBarHeight: 48,
-      );
-
-      expect(tester.getRect(find.byKey(positionKey)).bottom, 752);
-    });
-
-    testWidgets('端末のバーが出ている間と隠れたあとで、位置バーの場所は変わらない', (tester) async {
-      await pumpFrame(tester, bottomGuardPercent: 0, bottomInset: 48);
-      final shown = tester.getRect(find.byKey(positionKey));
-
-      await pumpFrame(
-        tester,
-        bottomGuardPercent: 0,
-        bottomInset: 0,
-        hiddenBottomBarHeight: 48,
-      );
-
-      expect(tester.getRect(find.byKey(positionKey)), shown);
-    });
-
-    testWidgets('下の帯に触れても、本文には届かない', (tester) async {
-      var taps = 0;
-      addTearDown(tester.view.reset);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(400, 800);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => taps++,
-            child: ReaderFrame(
-              background: Colors.white,
-              controlsVisible: false,
-              controls: AppBar(),
-              content: const SizedBox.expand(),
-              positionBar: const SizedBox(height: 48),
-              bottomGuardPercent: 10,
-            ),
-          ),
-        ),
-      );
-
-      await tester.tapAt(const Offset(200, 780));
-      expect(taps, 0);
-      await tester.tapAt(const Offset(200, 300));
-      expect(taps, 1);
-    });
-
-    testWidgets('読み上げの操作は、位置バーの少し上に、左右の余白を避けて置く', (tester) async {
+    testWidgets('読み上げの操作は、下の端の少し上に置く', (tester) async {
       await pumpFrame(tester, readAloud: true);
 
       expect(
         tester.getRect(find.byKey(readAloudKey)),
-        const Rect.fromLTRB(30 + 16, 672 - 8 - 56, 380 - 16, 672 - 8),
+        const Rect.fromLTRB(16, 800 - 8 - 56, 400 - 16, 800 - 8),
       );
     });
 
@@ -147,59 +94,163 @@ void main() {
 
       expect(find.byKey(readAloudKey), findsNothing);
     });
+  });
 
-    testWidgets('操作バーは、出すと決めている間だけ、画面の上の端から出す', (tester) async {
+  group('操作バーを出している間', () {
+    testWidgets('端末のバーが出てきても、本文の枠は動かない', (tester) async {
       await pumpFrame(tester);
-      expect(find.byType(AppBar), findsNothing);
+      final reading = contentRect(tester);
 
+      // 操作バーを出すと、端末のバーも出てきて、余白が届く
       await pumpFrame(tester, controlsVisible: true);
-      // 端末の上の余白（40）を含めた高さを取り、題はその下に出す
+      expect(contentRect(tester), reading);
+      await pumpFrame(tester, controlsVisible: true, insets: barsShown);
+      expect(contentRect(tester), reading);
+
+      // 操作バーを隠す。端末のバーが隠れきる前も、隠れたあとも動かない
+      await pumpFrame(tester, insets: barsShown);
+      expect(contentRect(tester), reading);
+      await pumpFrame(tester);
+      expect(contentRect(tester), reading);
+    });
+
+    testWidgets('操作バーは、画面の上の端から、端末の状態バーのぶんを空けて出す', (tester) async {
+      await pumpFrame(tester, controlsVisible: true, insets: barsShown);
+
       expect(
         tester.getRect(find.byType(AppBar)),
-        const Rect.fromLTRB(0, 0, 400, 40 + kToolbarHeight),
+        const Rect.fromLTRB(0, 0, 400, 24 + kToolbarHeight),
       );
-      expect(tester.getRect(find.text('操作バー')).top, greaterThan(40));
+      expect(tester.getRect(find.text('操作バー')).top, greaterThan(24));
     });
 
-    testWidgets('操作バーを出しても、本文の枠は動かない（本文の上に重ねる）', (tester) async {
-      await pumpFrame(tester);
-      final hidden = tester.getRect(find.byKey(contentKey));
+    testWidgets('位置バーは、端末のナビゲーションバーのすぐ上に置く', (tester) async {
+      await pumpFrame(tester, controlsVisible: true, insets: barsShown);
 
-      await pumpFrame(tester, controlsVisible: true);
-
-      expect(tester.getRect(find.byKey(contentKey)), hidden);
       expect(
         tester.getRect(find.byKey(positionKey)),
-        const Rect.fromLTRB(30, 672, 380, 720),
+        const Rect.fromLTRB(0, 800 - 48 - 48, 400, 800 - 48),
       );
     });
 
-    testWidgets('操作バーの上のタップは、下の本文には届かない', (tester) async {
-      var taps = 0;
-      addTearDown(tester.view.reset);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(400, 800);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ReaderFrame(
-            background: Colors.white,
-            controlsVisible: true,
-            controls: AppBar(title: const Text('操作バー')),
-            content: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => taps++,
-              child: const SizedBox.expand(),
-            ),
-            positionBar: const SizedBox(height: 48),
-            bottomGuardPercent: 10,
-          ),
-        ),
+    testWidgets('端末のバーが出てくる前から、出たあとの場所に置いておく', (tester) async {
+      // 読み始めに、端末のバーが出ていたときの余白を覚えている
+      await pumpFrame(tester, insets: barsShown);
+      await pumpFrame(tester);
+
+      // 操作バーを出した直後。端末のバーはまだ出ておらず、余白は届いていない
+      await pumpFrame(tester, controlsVisible: true);
+
+      expect(tester.getRect(find.byKey(positionKey)).bottom, 800 - 48);
+      expect(tester.getRect(find.byType(AppBar)).bottom, 24 + kToolbarHeight);
+    });
+
+    testWidgets('位置バーも操作バーも、端末の左右の余白を避ける', (tester) async {
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        insets: const FakeViewPadding(left: 30, right: 20),
       );
 
-      await tester.tapAt(const Offset(200, 30));
+      final bar = tester.getRect(find.byKey(positionKey));
+      expect(bar.left, 30);
+      expect(bar.right, 380);
+    });
+
+    testWidgets('読み上げの操作は、位置バーの少し上に置く', (tester) async {
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        readAloud: true,
+        insets: barsShown,
+      );
+
+      final bar = tester.getRect(find.byKey(positionKey));
+      expect(
+        tester.getRect(find.byKey(readAloudKey)),
+        Rect.fromLTRB(16, bar.top - 8 - 56, 400 - 16, bar.top - 8),
+      );
+    });
+
+    testWidgets('操作バーと位置バーの上のタップは、下の本文には届かない', (tester) async {
+      var taps = 0;
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        insets: barsShown,
+        onContentTap: () => taps++,
+      );
+
+      await tester.tapAt(const Offset(200, 40));
+      await tester.tapAt(const Offset(200, 730));
+      // 端末のナビゲーションバーの下（位置バーの地の部分）
+      await tester.tapAt(const Offset(200, 790));
       expect(taps, 0);
-      await tester.tapAt(const Offset(200, 300));
+
+      await tester.tapAt(const Offset(200, 400));
       expect(taps, 1);
+    });
+  });
+
+  group('触っても何も起きない領域（画面下の誤操作よけ）', () {
+    testWidgets('場所は取らず、本文の下の端に重ねる', (tester) async {
+      var taps = 0;
+      await pumpFrame(
+        tester,
+        bottomGuardPercent: 10,
+        onContentTap: () => taps++,
+      );
+
+      expect(contentRect(tester), const Rect.fromLTRB(0, 0, 400, 800));
+      // 下から 10%（80）は、触っても本文に届かない
+      await tester.tapAt(const Offset(200, 760));
+      expect(taps, 0);
+      await tester.tapAt(const Offset(200, 700));
+      expect(taps, 1);
+    });
+
+    testWidgets('割合が 0 なら、下の端まで本文に届く', (tester) async {
+      var taps = 0;
+      await pumpFrame(tester, onContentTap: () => taps++);
+
+      await tester.tapAt(const Offset(200, 795));
+
+      expect(taps, 1);
+    });
+
+    testWidgets('操作バーを出している間、位置バーはこの領域より上に置く', (tester) async {
+      // 800 の 20% = 160。ナビゲーションバー（48）より高い
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        bottomGuardPercent: 20,
+        insets: barsShown,
+      );
+
+      expect(tester.getRect(find.byKey(positionKey)).bottom, 800 - 160);
+    });
+
+    testWidgets('読み上げの操作は、この領域より上に置き、触れる', (tester) async {
+      await pumpFrame(tester, readAloud: true, bottomGuardPercent: 10);
+
+      expect(tester.getRect(find.byKey(readAloudKey)).bottom, 800 - 80 - 8);
+    });
+  });
+
+  group('画面の向き', () {
+    testWidgets('向きが変わったら、端末の余白を覚え直す', (tester) async {
+      await pumpFrame(tester, insets: barsShown);
+      await pumpFrame(tester);
+      expect(contentRect(tester).top, 0);
+
+      // 横向き。左に欠き込みが来る
+      await pumpFrame(
+        tester,
+        size: const Size(800, 400),
+        insets: const FakeViewPadding(left: 32),
+      );
+
+      expect(contentRect(tester), const Rect.fromLTRB(32, 0, 800, 400));
     });
   });
 }

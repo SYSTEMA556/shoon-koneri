@@ -80,8 +80,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // 位置バーの「今のページ / 総ページ数」
-  Finder pageLabel(int page) => find.textContaining(RegExp('^$page / \\d+\$'));
+  // 今のページ（1 から数える）。読んでいる間は位置バーを出さないので、
+  // ページ送りの部品から読む
+  int currentPage(WidgetTester tester) {
+    final pages = tester.widget<PageView>(find.byType(PageView).last);
+    return (pages.controller!.page ?? 0).round() + 1;
+  }
 
   List<PinnedBookmark> pinsOf(WidgetTester tester) =>
       ProviderScope.containerOf(
@@ -96,15 +100,15 @@ void main() {
   group('ページボタン', () {
     testWidgets('左端を押すと次のページ、右端を押すと前のページ', (tester) async {
       await pumpReader(tester);
-      expect(pageLabel(1), findsOneWidget);
+      expect(currentPage(tester), 1);
 
       await tester.tapAt(leftEdge);
       await tester.pumpAndSettle();
-      expect(pageLabel(2), findsOneWidget);
+      expect(currentPage(tester), 2);
 
       await tester.tapAt(rightEdge);
       await tester.pumpAndSettle();
-      expect(pageLabel(1), findsOneWidget);
+      expect(currentPage(tester), 1);
       await drain(tester);
     });
 
@@ -116,7 +120,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AppBar), findsOneWidget);
-      expect(pageLabel(1), findsOneWidget);
+      expect(currentPage(tester), 1);
       await drain(tester);
     });
 
@@ -127,7 +131,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AppBar), findsOneWidget);
-      expect(pageLabel(1), findsOneWidget);
+      expect(currentPage(tester), 1);
       await drain(tester);
     });
   });
@@ -161,7 +165,7 @@ void main() {
       await tester.tapAt(leftEdge);
       await tester.pumpAndSettle();
 
-      expect(pageLabel(3), findsOneWidget);
+      expect(currentPage(tester), 3);
       expect(find.byType(AppBar), findsNothing);
       await drain(tester);
     });
@@ -201,7 +205,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(pinsOf(tester), isEmpty);
-      expect(pageLabel(2), findsOneWidget);
+      expect(currentPage(tester), 2);
       await drain(tester);
     });
   });
@@ -218,7 +222,7 @@ void main() {
       await mouse.removePointer();
       await tester.pumpAndSettle();
 
-      expect(pageLabel(2), findsOneWidget);
+      expect(currentPage(tester), 2);
       expect(find.byType(AppBar), findsNothing);
       await drain(tester);
     });
@@ -229,7 +233,7 @@ void main() {
       await tester.dragFrom(center, const Offset(0, -60));
       await tester.pumpAndSettle();
 
-      expect(pageLabel(1), findsOneWidget);
+      expect(currentPage(tester), 1);
       expect(find.byType(AppBar), findsNothing);
       await drain(tester);
     });

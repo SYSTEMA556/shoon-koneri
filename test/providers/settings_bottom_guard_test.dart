@@ -7,7 +7,7 @@ import 'package:novelty/utils/settings_provider.dart';
 
 import 'settings_provider_rollback_test.mocks.dart';
 
-/// 読書画面の下の帯（誤操作よけ）の設定の既定値。
+/// 読書画面の下の端の、触っても何も起きない領域（誤操作よけ）の設定の既定値。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -27,7 +27,7 @@ void main() {
 
   tearDown(() => container.dispose());
 
-  test('既定は 0%（端末のバーの高さだけ空ける）', () {
+  test('既定は 0%（触っても何も起きない領域を作らない）', () {
     expect(AppSettings.defaultBottomGuardPercent, 0);
     const settings = AppSettings(
       isVertical: false,

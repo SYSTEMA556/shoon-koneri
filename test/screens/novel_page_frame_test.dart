@@ -163,6 +163,29 @@ void main() {
   Future<void> drain(WidgetTester tester) =>
       tester.pump(const Duration(seconds: 4));
 
+  // 話を並べている枠の、送る向きの長さ
+  double extentOf(WidgetTester tester, Offset toNext) {
+    final size = tester.getSize(find.byType(PageView).first);
+    return toNext.dx != 0 ? size.width : size.height;
+  }
+
+  // 次の話へ送る（枠の半分より長く動かして離す）
+  Future<void> swipeToNextEpisode(WidgetTester tester, Offset toNext) async {
+    final extent = extentOf(tester, toNext);
+    await tester.dragFrom(
+      const Offset(200, 400) - toNext * (extent * 0.35),
+      toNext * (extent * 0.7),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // 端末から届く余白を変える（端末のバーが出入りしたとき）
+  Future<void> deviceInsets(WidgetTester tester, FakeViewPadding insets) async {
+    tester.view.padding = insets;
+    tester.view.viewPadding = insets;
+    await tester.pumpAndSettle();
+  }
+
   group('端末のバー', () {
     for (final (name, isVertical, isPageFlip, toNext) in _modes) {
       testWidgets('$name: 話を切り替える向きに動かして離しても、隠したまま', (tester) async {
@@ -193,8 +216,7 @@ void main() {
           isPageFlip: isPageFlip,
         );
 
-        await tester.dragFrom(const Offset(200, 500), toNext * 400);
-        await tester.pumpAndSettle();
+        await swipeToNextEpisode(tester, toNext);
 
         // 履歴が第3話に進んでいるので、話は切り替わっている
         verify(
@@ -211,6 +233,34 @@ void main() {
       });
     }
 
+    testWidgets('操作バーを出すと端末のバーも出し、隠すとまた隠す', (tester) async {
+      await pumpReader(tester);
+      expect(barRequests, ['隠す']);
+
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(barRequests, ['隠す', '出す']);
+
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsNothing);
+      expect(barRequests, ['隠す', '出す', '隠す']);
+      await drain(tester);
+    });
+
+    testWidgets('操作バーを出したまま閉じても、頼み直さない', (tester) async {
+      await pumpReader(tester);
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      expect(barRequests, ['隠す', '出す']);
+
+      Navigator.of(tester.element(find.byType(NovelPage))).pop();
+      await tester.pumpAndSettle();
+
+      expect(barRequests, ['隠す', '出す']);
+    });
+
     testWidgets('画面を閉じたら、出す', (tester) async {
       await pumpReader(tester);
       expect(barRequests, ['隠す']);
@@ -226,12 +276,6 @@ void main() {
   Finder bodyOf(int episode) => find.byWidgetPredicate(
     (widget) => widget is NovelContentBody && widget.episode == episode,
   );
-
-  // 話を並べている枠の、送る向きの長さ
-  double extentOf(WidgetTester tester, Offset toNext) {
-    final size = tester.getSize(find.byType(PageView).first);
-    return toNext.dx != 0 ? size.width : size.height;
-  }
 
   // 履歴に記録された話の番号（順に）
   List<int> historyEpisodes() => verify(
@@ -403,59 +447,67 @@ void main() {
   });
 
   group('余白', () {
+    // 端末のバーが出ているとき（状態バー 24・ナビゲーションバー 48）
+    const barsShown = FakeViewPadding(top: 24, bottom: 48);
+
     // 手持ちの本の読書画面（local_text_reader_frame_test.dart）と同じ配置
-    testWidgets('本文も位置バーも、端末の余白を同じように避ける', (tester) async {
+    testWidgets('読んでいる間は、本文が端末の余白だけを避けて画面いっぱいを使い、位置バーは出さない', (tester) async {
       await pumpReader(
         tester,
-        insets: const FakeViewPadding(left: 30, top: 40, right: 20, bottom: 24),
+        insets: const FakeViewPadding(left: 30, top: 40, right: 20),
       );
 
-      // 下の帯は、端末の下のバーの高さ（24）。その上に位置バー（48）
       expect(
         tester.getRect(bodyOf(2)),
-        const Rect.fromLTRB(30, 40, 380, 728),
+        const Rect.fromLTRB(30, 40, 380, 800),
       );
-      expect(
-        tester.getRect(find.byType(ReaderPositionBar)),
-        const Rect.fromLTRB(30, 728, 380, 776),
-      );
+      expect(find.byType(ReaderPositionBar), findsNothing);
       await drain(tester);
     });
 
-    testWidgets('端末のバーが隠れて下の余白が 0 と届いても、位置バーと本文の下の端は動かない', (
-      tester,
-    ) async {
-      // 開いた時点では、端末の下のバー（48）が出ている
-      await pumpReader(tester, insets: const FakeViewPadding(bottom: 48));
-      final bar = tester.getRect(find.byType(ReaderPositionBar));
-      expect(bar.bottom, 800 - 48);
-
-      // バーが隠れると、余白は 0 と届く
-      tester.view.padding = FakeViewPadding.zero;
-      tester.view.viewPadding = FakeViewPadding.zero;
-      await tester.pumpAndSettle();
-
-      expect(tester.getRect(find.byType(ReaderPositionBar)), bar);
-      expect(tester.getRect(bodyOf(2)).bottom, bar.top);
-      await drain(tester);
-    });
-
-    testWidgets('操作バーを出しても、本文の枠とページの数は変わらない', (tester) async {
-      await pumpReader(
-        tester,
-        isVertical: true,
-        isPageFlip: true,
-        insets: const FakeViewPadding(top: 40, bottom: 24),
-      );
-      final frame = tester.getRect(bodyOf(2));
-      final pages = find.textContaining(RegExp(r'^1 / \d+$'));
-      final label = tester.widget<Text>(pages).data;
+    testWidgets('操作バーを出すと、位置バーが端末のナビゲーションバーのすぐ上に出る', (tester) async {
+      await pumpReader(tester);
 
       await tester.tapAt(const Offset(200, 300));
       await tester.pumpAndSettle();
-      expect(find.byType(AppBar), findsOneWidget);
+      // 端末のバーが出てきて、余白が届く
+      await deviceInsets(tester, barsShown);
 
+      expect(
+        tester.getRect(find.byType(ReaderPositionBar)),
+        const Rect.fromLTRB(0, 800 - 48 - 48, 400, 800 - 48),
+      );
+      expect(
+        tester.getRect(find.byType(AppBar)),
+        const Rect.fromLTRB(0, 0, 400, 24 + kToolbarHeight),
+      );
+      await drain(tester);
+    });
+
+    testWidgets('端末のバーが出入りしても、本文の枠とページの数は変わらない', (tester) async {
+      await pumpReader(tester, isVertical: true, isPageFlip: true);
+      final frame = tester.getRect(bodyOf(2));
+
+      // 操作バーを出す。位置バーに、今のページと総ページ数が出る
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      final pages = find.textContaining(RegExp(r'^1 / \d+$'));
+      final label = tester.widget<Text>(pages).data;
+
+      // 端末のバーが出てきて、余白が届く
+      await deviceInsets(tester, barsShown);
       expect(tester.getRect(bodyOf(2)), frame);
+      expect(tester.widget<Text>(pages).data, label);
+
+      // 操作バーを隠す。端末のバーも隠れて、余白が 0 に戻る
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      await deviceInsets(tester, FakeViewPadding.zero);
+      expect(tester.getRect(bodyOf(2)), frame);
+
+      // もう一度出しても、ページの数は同じ
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
       expect(tester.widget<Text>(pages).data, label);
       await drain(tester);
     });

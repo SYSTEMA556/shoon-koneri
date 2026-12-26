@@ -1,15 +1,4 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-
-/// 端末の下のバーが取っている高さ。
-///
-/// 戻る・ホームのボタンの帯（[viewPaddingBottom]）と、端末がジェスチャーを
-/// 受け取る領域（[gestureInsetBottom]）の大きいほう。
-double systemBottomBarHeight({
-  required double viewPaddingBottom,
-  required double gestureInsetBottom,
-}) => math.max(viewPaddingBottom, gestureInsetBottom);
 
 /// 縦書きモード時のホームジェスチャー誤爆を防ぐための透明シールド
 ///
@@ -43,41 +32,17 @@ class GestureShield extends StatelessWidget {
   }
 }
 
-/// 読書画面の下の「触っても何も起きない帯」（フォークで追加）。
+/// 読書画面の下の端の「触っても何も起きない領域」（フォークで追加）。
 ///
 /// Android の戻る・ホームのボタンやジェスチャーを使うときに、指が
 /// ページ送りやシークバーに触れないよう、タップとスワイプをすべて吸い込む。
-/// [Stack] の中に置く。
+/// 見た目は無く、場所も取らない。[Stack] の中で、本文の上に重ねて置く。
 class ReaderBottomGuard extends StatelessWidget {
   /// コンストラクタ。
   const ReaderBottomGuard({required this.height, super.key});
 
-  /// 帯の高さ（[heightOf] で求める）。
+  /// 領域の高さ（reader_insets.dart の bottomGuardHeight で求める）。
   final double height;
-
-  /// 画面の下に空けておく帯の高さ。
-  ///
-  /// 次の3つのうち、いちばん大きいもの。
-  /// - 画面の高さの [percent]%（利用者が広げたぶん）
-  /// - 今、端末の下のバー（ボタン・ジェスチャーの領域）が取っている高さ
-  /// - 隠れている下のバーのために空けておく高さ（[hiddenBarHeight]）
-  ///
-  /// 読書中は端末のバーを隠していて、端末からは「取っている高さは無い」と
-  /// 届く。それでもバーは下の端からのスワイプでまた出てくるので、隠す前の
-  /// 高さ（reader_system_bars.dart が覚えている）を空けておく。
-  static double heightOf(
-    BuildContext context,
-    int percent, {
-    double hiddenBarHeight = 0,
-  }) {
-    final media = MediaQuery.of(context);
-    final chosen = media.size.height * percent.clamp(0, 25) / 100;
-    final visibleBar = systemBottomBarHeight(
-      viewPaddingBottom: media.viewPadding.bottom,
-      gestureInsetBottom: media.systemGestureInsets.bottom,
-    );
-    return [chosen, visibleBar, hiddenBarHeight].reduce(math.max);
-  }
 
   @override
   Widget build(BuildContext context) {

@@ -1,23 +1,31 @@
 /// 読書画面の枠（フォークで追加）。
 ///
-/// 本文・位置バー・下の帯・読み上げの操作・操作バーを、どこに置くか。
-/// 端末の余白（欠き込み、状態バー、ナビゲーションバー）をどう避けるかは
-/// ここで決める。Web 小説の読書画面と手持ちの本の読書画面が同じ枠を使うので、
-/// 2つの画面で配置が食い違わない。
+/// 本文・操作バー・位置バー・読み上げの操作を、どこに置くか。端末の余白
+/// （欠き込み、状態バー、ナビゲーションバー）をどう避けるかは、ここで決める。
+/// Web 小説の読書画面と手持ちの本の読書画面が同じ枠を使うので、2つの画面で
+/// 配置が食い違わない。
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:novelty/reader/reader_insets.dart';
 import 'package:novelty/widgets/gesture_shield.dart';
 
 /// 読書画面の枠。
 ///
-/// 上から、本文（[content]）、位置バー（[positionBar]）、触っても何も
-/// 起きない下の帯の順に並べる。読み上げの操作（[readAloudBar]）は本文の
-/// 下の端に、操作バー（[controls]）は本文の上の端に重ねる。
+/// 読んでいる間は、本文（[content]）が画面いっぱいを使う。
+/// 操作バーを出している間（[controlsVisible]）だけ、上に操作バー
+/// （[controls]）を、下に位置バー（[positionBar]）を、本文に重ねて出す。
+/// このとき読書画面は端末のバーも出すので（reader_system_bars.dart）、
+/// 位置バーは端末のナビゲーションバーのすぐ上に置く。
 ///
-/// 操作バーを重ねて出すのは、出し入れで本文の枠を変えないため。枠が
-/// 変わると、縦書きのページ送りでは全ページを分割し直すことになる。
-class ReaderFrame extends StatelessWidget {
+/// 重ねて出すのは、出し入れで本文の枠を変えないため。枠が変わると、
+/// 縦書きのページ送りでは全ページを分割し直すことになる。同じ理由で、
+/// 本文には「端末のバーが隠れているときの余白」だけを見せる
+/// （reader_insets.dart）。
+class ReaderFrame extends HookWidget {
   /// コンストラクタ。
   const ReaderFrame({
     required this.background,
@@ -26,16 +34,15 @@ class ReaderFrame extends StatelessWidget {
     required this.content,
     required this.positionBar,
     required this.bottomGuardPercent,
-    this.hiddenBottomBarHeight = 0,
     this.ink,
     this.readAloudBar,
     super.key,
   });
 
-  /// 読み上げの操作と、位置バー・画面の左右の端との間隔。
+  /// 読み上げの操作と、画面の左右の端との間隔。
   static const double readAloudBarMargin = 16;
 
-  /// 読み上げの操作と、位置バーとの間隔。
+  /// 読み上げの操作と、その下のもの（位置バー、または画面の下の端）との間隔。
   static const double readAloudBarGap = 8;
 
   /// 余白の色（本文の色調に合わせる。端末に合わせる場合は null）。
@@ -43,10 +50,10 @@ class ReaderFrame extends StatelessWidget {
 
   /// 本文の文字の色（端末に合わせる場合は null）。
   ///
-  /// 操作バーと、その下に隠れる本文との境目の線に使う。
+  /// 操作バー・位置バーと、その下に隠れる本文との境目の線に使う。
   final Color? ink;
 
-  /// 操作バーを出すか。
+  /// 操作バーと位置バーを出すか。
   final bool controlsVisible;
 
   /// 操作バー（題と、しおり・読み上げ・閲覧設定のボタン）。
@@ -54,7 +61,7 @@ class ReaderFrame extends StatelessWidget {
 
   /// 本文。指の受け口ごと渡す。
   ///
-  /// 枠は、上の余白も含めた領域をそのまま渡す（タップの場所の判定を、
+  /// 枠は、画面いっぱいの領域をそのまま渡す（タップの場所の判定を、
   /// 画面の端から数えるため）。本文そのものは [ReaderContentInsets] で
   /// 包んで、端末の余白を避ける。
   final Widget content;
@@ -62,69 +69,112 @@ class ReaderFrame extends StatelessWidget {
   /// 今のページ（位置）とシークバー。
   final Widget positionBar;
 
-  /// 下の帯を、端末の下のバーの高さより広げたいときの高さ
+  /// 画面の下の端の、触っても何も起きない領域の高さ
   /// （画面の高さに対する割合、%）。
   ///
-  /// 帯は端末の下のバーの高さより低くはならないので、広げないなら 0%。
+  /// 場所は取らず、本文の上に重ねる。操作バーを出している間は、位置バーを
+  /// この領域より上に置く。
   final int bottomGuardPercent;
-
-  /// 隠れている下のバーのために空けておく高さ（useReaderSystemBars が返す）。
-  ///
-  /// 読書中はバーを隠していて、端末からは「下のバーは無い」と届く。
-  /// 下の帯は、バーがまた出てくる場所として、この高さを空けておく。
-  final double hiddenBottomBarHeight;
 
   /// 読み上げの操作（読み上げていなければ null）。
   final Widget? readAloudBar;
 
   @override
   Widget build(BuildContext context) {
-    final guard = ReaderBottomGuard.heightOf(
-      context,
-      bottomGuardPercent,
-      hiddenBarHeight: hiddenBottomBarHeight,
+    final media = MediaQuery.of(context);
+    final device = DeviceInsets(
+      screen: media.size,
+      padding: media.padding,
+      viewPadding: media.viewPadding,
+      systemGestureInsets: media.systemGestureInsets,
+    );
+    // 覚えている余白に、今届いている余白を足し込む
+    final memory = useRef(ReaderInsets.first(device));
+    final insets = memory.value = memory.value.observed(device);
+
+    // 本文には、端末のバーが隠れているときの余白だけを見せる
+    final readingMedia = media.copyWith(
+      padding: insets.reading.padding,
+      viewPadding: insets.reading.viewPadding,
+      systemGestureInsets: insets.reading.systemGestureInsets,
+    );
+    // 操作バーと位置バーには、端末のバーが出ているときの余白を見せる。
+    // 端末のバーが出てくる前から、出たあとの場所に置いておける
+    final chromeMedia = media.copyWith(
+      padding: insets.chrome,
+      viewPadding: insets.chrome,
+    );
+
+    final guard = bottomGuardHeight(
+      screenHeight: media.size.height,
+      percent: bottomGuardPercent,
     );
     final readAloudBar = this.readAloudBar;
+    final ground = background ?? Theme.of(context).scaffoldBackgroundColor;
+    final edge = (ink ?? Theme.of(context).colorScheme.onSurface).withValues(
+      alpha: 0.12,
+    );
+
     return Scaffold(
       // 本文の色調に合わせて、余白の背景も同じ色にする
       backgroundColor: background,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    content,
-                    // 読み上げの操作は本文ではないので、指の受け口の外に重ねる
-                    if (readAloudBar != null)
-                      Positioned(
-                        left: readAloudBarMargin,
-                        right: readAloudBarMargin,
-                        bottom: readAloudBarGap,
-                        child: _SideInsets(child: readAloudBar),
+          MediaQuery(data: readingMedia, child: content),
+          // 画面の下の端の、触っても何も起きない領域。端末の戻る・ホームの
+          // 操作で、ページ送りが反応しないようにする（高さは設定で変えられる）
+          if (guard > 0) ReaderBottomGuard(height: guard),
+          // 下の端に重ねるもの。下から、位置バー、読み上げの操作
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MediaQuery(
+              data: chromeMedia,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 読み上げの操作は本文ではないので、指の受け口の外に重ねる
+                  if (readAloudBar != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        readAloudBarMargin,
+                        0,
+                        readAloudBarMargin,
+                        readAloudBarGap,
                       ),
-                  ],
-                ),
+                      child: _SideInsets(child: readAloudBar),
+                    ),
+                  if (controlsVisible)
+                    _PositionBarOverlay(
+                      // 端末のナビゲーションバーと、触っても何も起きない領域の、
+                      // どちらよりも上に置く
+                      bottom: math.max(guard, insets.chrome.bottom),
+                      ground: ground,
+                      edge: edge,
+                      child: positionBar,
+                    )
+                  else
+                    // 読んでいる間は、下の端（触っても何も起きない領域があれば
+                    // その上）まで空けるだけ
+                    SizedBox(
+                      height: math.max(guard, insets.reading.padding.bottom),
+                    ),
+                ],
               ),
-              _SideInsets(child: positionBar),
-              // 下の帯：戻る・ホームのボタンを押すときに、ページ送りや
-              // シークバーに触れないようにする（帯の高さは設定で変えられる）
-              SizedBox(
-                height: guard,
-                child: Stack(children: [ReaderBottomGuard(height: guard)]),
-              ),
-            ],
+            ),
           ),
           if (controlsVisible)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: _ControlsOverlay(controls: controls, ink: ink),
+              child: MediaQuery(
+                data: chromeMedia,
+                child: _ControlsOverlay(controls: controls, edge: edge),
+              ),
             ),
         ],
       ),
@@ -134,24 +184,21 @@ class ReaderFrame extends StatelessWidget {
 
 /// 本文の上の端に重ねて出す操作バー。
 class _ControlsOverlay extends StatelessWidget {
-  const _ControlsOverlay({required this.controls, required this.ink});
+  const _ControlsOverlay({required this.controls, required this.edge});
 
   final PreferredSizeWidget controls;
-  final Color? ink;
+  final Color edge;
 
   @override
   Widget build(BuildContext context) {
-    final edge = ink ?? Theme.of(context).colorScheme.onSurface;
     return SizedBox(
-      // 操作バーは、端末の上の余白のぶんだけ自分で下がる
+      // 操作バーは、端末の状態バーのぶんだけ自分で下がる
       height: controls.preferredSize.height + MediaQuery.paddingOf(context).top,
       child: DecoratedBox(
         // 本文と同じ色なので、下に隠れる本文との境目に線を引く
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: edge.withValues(alpha: 0.12)),
-          ),
+          border: Border(bottom: BorderSide(color: edge)),
         ),
         child: controls,
       ),
@@ -159,9 +206,44 @@ class _ControlsOverlay extends StatelessWidget {
   }
 }
 
-/// 本文を、端末の余白（上と左右）を避けた内側に収める。
+/// 本文の下の端に重ねて出す位置バー。
+class _PositionBarOverlay extends StatelessWidget {
+  const _PositionBarOverlay({
+    required this.bottom,
+    required this.ground,
+    required this.edge,
+    required this.child,
+  });
+
+  /// 位置バーの下に空ける高さ（端末のナビゲーションバーが出てくる所）。
+  final double bottom;
+  final Color ground;
+  final Color edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // 下に隠れる本文が透けないよう、端末のナビゲーションバーの下まで塗る
+    return Material(
+      color: ground,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: edge)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottom),
+          child: _SideInsets(child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// 本文を、端末の余白を避けた内側に収める。
 ///
-/// 下は避けない（[ReaderFrame] が、位置バーと下の帯を置くため）。
+/// 枠が本文に見せる余白は、端末のバーが隠れているときのもの。端末のバーが
+/// 出入りしても変わらないので、本文は動かない。
 class ReaderContentInsets extends StatelessWidget {
   /// コンストラクタ。
   const ReaderContentInsets({required this.child, super.key});
@@ -170,7 +252,7 @@ class ReaderContentInsets extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SafeArea(bottom: false, child: child);
+  Widget build(BuildContext context) => SafeArea(child: child);
 }
 
 /// バーを、端末の左右の余白を避けた内側に収める。

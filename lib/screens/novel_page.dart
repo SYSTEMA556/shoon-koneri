@@ -65,9 +65,6 @@ class NovelPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // この画面を開いている間、端末のバーを隠す。
-    // 隠す前の下のバーの高さは、下の帯の高さに使う
-    final hiddenBottomBarHeight = useReaderSystemBars(ref);
     final novelInfoAsync = ref.watch(
       novelInfoWithCacheProvider(source, workId),
     );
@@ -95,6 +92,8 @@ class NovelPage extends HookConsumerWidget {
       ),
       initialAction: ReaderIntent.none,
     );
+    // 読んでいる間は端末のバーを隠し、操作バーを出している間は一緒に出す
+    useReaderSystemBars(ref, hidden: !chrome.state.controlsVisible);
 
     // 話ごとの位置表示・シークバー（PageViewは前後の話を組み直すため、
     // 話の番号ごとに持ち、画面を閉じるときにまとめて片付ける）
@@ -593,7 +592,7 @@ class NovelPage extends HookConsumerWidget {
                   ],
                 ),
               ),
-              // 今の話の中のページ（位置）とシークバー
+              // 今の話の中のページ（位置）とシークバー（操作バーと一緒に出す）
               positionBar: ReaderPositionBar(
                 key: ValueKey(currentEpisode.value),
                 navigation: navigationFor(currentEpisode.value),
@@ -611,7 +610,6 @@ class NovelPage extends HookConsumerWidget {
                 _ => null,
               },
               bottomGuardPercent: settings.bottomGuardPercent,
-              hiddenBottomBarHeight: hiddenBottomBarHeight,
             );
           },
           loading: () => Scaffold(

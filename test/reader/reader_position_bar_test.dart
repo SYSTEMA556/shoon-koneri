@@ -22,7 +22,7 @@ void main() {
     setUp(() => navigation = _RecordingNavigation()..progress.value = 0.2);
     tearDown(() => navigation.dispose());
 
-    // 400x800 の画面の、下の端に位置バーを置く（下の帯が無いときの置き方）
+    // 400x800 の画面の、下の端に位置バーを置く（端末のナビゲーションバーが無いときの置き方）
     Future<void> pumpBar(WidgetTester tester, {bool paged = false}) async {
       addTearDown(tester.view.reset);
       tester.view.devicePixelRatio = 1;

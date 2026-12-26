@@ -6,14 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:novelty/reader/reader_system_bars.dart';
 
-/// 開いている間、端末のバーを隠す画面の代わり。
+/// 読書画面の代わり。[hidden] の間、端末のバーを隠す。
 class _Reader extends HookConsumerWidget {
-  const _Reader({super.key});
+  const _Reader({this.hidden = true, super.key});
+
+  final bool hidden;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hiddenBottomBarHeight = useReaderSystemBars(ref);
-    return Text('$hiddenBottomBarHeight', textDirection: TextDirection.ltr);
+    useReaderSystemBars(ref, hidden: hidden);
+    return const SizedBox();
   }
 }
 
@@ -41,45 +43,29 @@ void main() {
 
   group('reduceSystemBars（端末のバーを出しているか、隠しているか）', () {
     const shown = SystemBarsShown();
-    const hiddenByOne = SystemBarsHidden(bottomBarHeight: 48);
+    const hiddenByOne = SystemBarsHidden();
 
-    test('出しているときに画面が隠したがったら、隠すよう頼み、そのときのバーの高さを覚える', () {
-      final step = reduceSystemBars(
-        shown,
-        const SystemBarsHeld(bottomBarHeight: 48),
-      );
+    test('出しているときに画面が隠したがったら、隠すよう頼む', () {
+      final step = reduceSystemBars(shown, const SystemBarsHeld());
 
       expect(step.request, SystemUiMode.immersiveSticky);
-      final state = step.state as SystemBarsHidden;
-      expect(state.bottomBarHeight, 48);
-      expect(state.isLastScreen, isTrue);
+      expect((step.state as SystemBarsHidden).isLastScreen, isTrue);
     });
 
-    test('隠しているときに別の画面が加わっても、何も頼まず、覚えた高さも変えない', () {
-      // 隠したあとに届く高さは 0 なので、覚え直すと帯が潰れてしまう
-      final step = reduceSystemBars(
-        hiddenByOne,
-        const SystemBarsHeld(bottomBarHeight: 0),
-      );
+    test('隠しているときに別の画面が加わっても、何も頼まない', () {
+      final step = reduceSystemBars(hiddenByOne, const SystemBarsHeld());
 
       expect(step.request, isNull);
-      final state = step.state as SystemBarsHidden;
-      expect(state.bottomBarHeight, 48);
-      expect(state.isLastScreen, isFalse);
+      expect((step.state as SystemBarsHidden).isLastScreen, isFalse);
     });
 
     test('ほかに隠したい画面が残っていれば、取り下げても隠したまま', () {
-      final byTwo = reduceSystemBars(
-        hiddenByOne,
-        const SystemBarsHeld(bottomBarHeight: 0),
-      ).state;
+      final byTwo = reduceSystemBars(hiddenByOne, const SystemBarsHeld()).state;
 
       final step = reduceSystemBars(byTwo, const SystemBarsReleased());
 
       expect(step.request, isNull);
-      final state = step.state as SystemBarsHidden;
-      expect(state.bottomBarHeight, 48);
-      expect(state.isLastScreen, isTrue);
+      expect((step.state as SystemBarsHidden).isLastScreen, isTrue);
     });
 
     test('最後の画面が取り下げたら、出すよう頼み、出している状態に戻る', () {
@@ -100,9 +86,9 @@ void main() {
       SystemBarsState state = shown;
       final requests = <SystemUiMode?>[];
       for (final event in const <SystemBarsEvent>[
-        SystemBarsHeld(bottomBarHeight: 48),
-        SystemBarsHeld(bottomBarHeight: 0),
-        SystemBarsHeld(bottomBarHeight: 0),
+        SystemBarsHeld(),
+        SystemBarsHeld(),
+        SystemBarsHeld(),
         SystemBarsReleased(),
         SystemBarsReleased(),
         SystemBarsReleased(),
@@ -159,21 +145,6 @@ void main() {
       expect(requests, ['隠す', '出す']);
     });
 
-    test('隠している間は、隠す前の下のバーの高さを覚えていて、出したら忘れる', () {
-      final bars = ReaderSystemBars();
-      expect(bars.hiddenBottomBarHeight, 0);
-
-      final first = bars.hold(bottomBarHeight: 48);
-      // あとから来た画面には、隠れたあとの高さ（0）が届いている
-      final second = bars.hold();
-      expect(bars.hiddenBottomBarHeight, 48);
-
-      first();
-      expect(bars.hiddenBottomBarHeight, 48);
-      second();
-      expect(bars.hiddenBottomBarHeight, 0);
-    });
-
     test('同じ取り下げを2回呼んでも、1回ぶんしか数えない', () {
       final bars = ReaderSystemBars();
 
@@ -193,11 +164,30 @@ void main() {
       ProviderScope(child: MaterialApp(home: home)),
     );
 
-    testWidgets('画面を開いている間だけ隠す', (tester) async {
+    testWidgets('隠すと決めている間だけ隠す（操作バーを出したら端末のバーも出す）', (tester) async {
       await pump(tester, const _Reader());
       expect(requests, ['隠す']);
 
+      // 操作バーを出した
+      await pump(tester, const _Reader(hidden: false));
+      expect(requests, ['隠す', '出す']);
+
+      // 操作バーを隠した
+      await pump(tester, const _Reader());
+      expect(requests, ['隠す', '出す', '隠す']);
+    });
+
+    testWidgets('初めから出すと決めていれば、何も頼まない', (tester) async {
+      await pump(tester, const _Reader(hidden: false));
       await pump(tester, const SizedBox());
+
+      expect(requests, isEmpty);
+    });
+
+    testWidgets('画面を閉じたら、出す', (tester) async {
+      await pump(tester, const _Reader());
+      await pump(tester, const SizedBox());
+
       expect(requests, ['隠す', '出す']);
     });
 
@@ -232,64 +222,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(requests, ['隠す']);
-    });
-
-    // 画面に出ている「隠す前の下のバーの高さ」
-    double shownHeight(WidgetTester tester) =>
-        double.parse(tester.widget<Text>(find.byType(Text)).data!);
-
-    // 端末から届く余白（画素の数。画面の倍率は 2）
-    void setInsets(
-      WidgetTester tester, {
-      double bottom = 0,
-      double gestureBottom = 0,
-    }) {
-      addTearDown(tester.view.reset);
-      tester.view.devicePixelRatio = 2;
-      tester.view.viewPadding = FakeViewPadding(bottom: bottom);
-      tester.view.padding = FakeViewPadding(bottom: bottom);
-      tester.view.systemGestureInsets = FakeViewPadding(bottom: gestureBottom);
-    }
-
-    testWidgets('隠す前の下のバーの高さを返し、隠れて 0 と届いても変えない', (tester) async {
-      setInsets(tester, bottom: 96);
-      await pump(tester, const _Reader());
-      expect(shownHeight(tester), 48);
-
-      // 端末のバーが隠れると、余白は 0 と届く
-      setInsets(tester);
-      await pump(tester, const _Reader());
-      await tester.pump();
-
-      expect(shownHeight(tester), 48);
-    });
-
-    testWidgets('ジェスチャーの領域のほうが高ければ、そちらを返す', (tester) async {
-      setInsets(tester, bottom: 48, gestureBottom: 64);
-      await pump(tester, const _Reader());
-
-      expect(shownHeight(tester), 32);
-    });
-
-    testWidgets('別の読書画面に入れ替わっても、最初に覚えた高さを返す', (tester) async {
-      setInsets(tester, bottom: 96);
-      await pump(tester, const _Reader(key: ValueKey('a')));
-      setInsets(tester);
-      await pump(tester, const _Reader(key: ValueKey('b')));
-      await tester.pump();
-
-      expect(shownHeight(tester), 48);
-    });
-
-    testWidgets('閉じてから開き直したら、そのときの高さを覚え直す', (tester) async {
-      setInsets(tester, bottom: 96);
-      await pump(tester, const _Reader());
-      await pump(tester, const SizedBox());
-
-      setInsets(tester, bottom: 40);
-      await pump(tester, const _Reader());
-
-      expect(shownHeight(tester), 20);
     });
   });
 }

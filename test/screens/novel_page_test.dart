@@ -354,18 +354,19 @@ void main() {
       expect(find.byType(GestureShield), findsOneWidget);
       expect(find.byType(AppBar), findsNothing);
 
-      // Act: 本文中央をタップ
-      await tester.tap(find.byType(PageView));
-      await tester.pumpAndSettle();
-
-      // Assert: 縦書きモードでもタップでAppBarが表示される
-      expect(find.byType(AppBar), findsOneWidget);
-
-      // Act: GestureShield領域（画面下部）をタップしてもトグルが効く
+      // Act: GestureShield領域（画面下部）をタップ
       await tester.tapAt(tester.getCenter(find.byType(GestureShield)));
       await tester.pumpAndSettle();
 
-      // Assert: 再度非表示になり、シールドがタップを妨げない
+      // Assert: シールドがタップを妨げず、縦書きモードでもAppBarが表示される
+      expect(find.byType(AppBar), findsOneWidget);
+
+      // Act: 本文中央をタップ
+      // （操作を出している間、画面下部には位置バーが重なっている）
+      await tester.tap(find.byType(PageView));
+      await tester.pumpAndSettle();
+
+      // Assert: 再度非表示になる
       expect(find.byType(AppBar), findsNothing);
     });
   });
