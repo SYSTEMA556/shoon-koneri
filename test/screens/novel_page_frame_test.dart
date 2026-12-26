@@ -11,6 +11,7 @@ import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/screens/novel_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
+import 'package:novelty/widgets/novel_content.dart';
 
 import 'novel_page_test.mocks.dart';
 
@@ -33,15 +34,22 @@ class _Settings extends Settings {
   );
 }
 
+// 表示の3通り。横書きは左右、縦書きは上下が、話を切り替える向き
+const _modes = [
+  ('横書き', false, false, Offset(-1, 0)),
+  ('縦書き・ページ送り', true, true, Offset(0, -1)),
+  ('縦書き・スクロール', true, false, Offset(0, -1)),
+];
+
 /// Web 小説の読書画面の枠（端末のバー・話の並び・余白）を確かめる。
 void main() {
   const workId = 'n0001';
-  const novelInfo = NovelInfo(
+  NovelInfo novelInfoOf(int totalEpisodes) => NovelInfo(
     ncode: workId,
     title: 'テスト小説',
     writer: 'テスト作者',
     novelType: 1,
-    generalAllNo: 5,
+    generalAllNo: totalEpisodes,
   );
   final longContent = <NovelContentElement>[
     PlainText(List.filled(180, '春の図書室で新しい本を読んでいた。').join()),
@@ -80,6 +88,8 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
+    // 確かめの途中で落ちても、次のテストに持ち越さない
+    resetMockitoState();
   });
 
   Future<void> pumpReader(
@@ -87,6 +97,7 @@ void main() {
     bool isVertical = false,
     bool isPageFlip = false,
     int episode = 2,
+    int totalEpisodes = 5,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -100,7 +111,7 @@ void main() {
             () => _Settings(isVertical: isVertical, isPageFlip: isPageFlip),
           ),
           novelInfoWithCacheProvider.overrideWith(
-            (ref, args) => Stream.value(novelInfo),
+            (ref, args) => Stream.value(novelInfoOf(totalEpisodes)),
           ),
           episodeListProvider.overrideWith(
             (ref, args) => Stream.value(<Episode>[]),
@@ -149,12 +160,7 @@ void main() {
       tester.pump(const Duration(seconds: 4));
 
   group('端末のバー', () {
-    // 横書きは左右、縦書きは上下が、話を切り替える向き
-    for (final (name, isVertical, isPageFlip, toNext) in [
-      ('横書き', false, false, const Offset(-1, 0)),
-      ('縦書き・ページ送り', true, true, const Offset(0, -1)),
-      ('縦書き・スクロール', true, false, const Offset(0, -1)),
-    ]) {
+    for (final (name, isVertical, isPageFlip, toNext) in _modes) {
       testWidgets('$name: 話を切り替える向きに動かして離しても、隠したまま', (tester) async {
         await pumpReader(
           tester,
@@ -209,6 +215,186 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(barRequests, ['隠す', '出す']);
+    });
+  });
+
+  // 第 episode 話の本文
+  Finder bodyOf(int episode) => find.byWidgetPredicate(
+    (widget) => widget is NovelContentBody && widget.episode == episode,
+  );
+
+  // 話を並べている枠の、送る向きの長さ
+  double extentOf(WidgetTester tester, Offset toNext) {
+    final size = tester.getSize(find.byType(PageView).first);
+    return toNext.dx != 0 ? size.width : size.height;
+  }
+
+  // 履歴に記録された話の番号（順に）
+  List<int> historyEpisodes() => verify(
+    repository.addToHistory(
+      source: anyNamed('source'),
+      workId: anyNamed('workId'),
+      title: anyNamed('title'),
+      writer: anyNamed('writer'),
+      lastEpisode: captureAnyNamed('lastEpisode'),
+    ),
+  ).captured.cast<int>();
+
+  group('話の並び', () {
+    for (final (name, isVertical, isPageFlip, toNext) in _modes) {
+      testWidgets('$name: 次の話へ移っても、移った先の話の本文は作り直されない', (tester) async {
+        await pumpReader(
+          tester,
+          isVertical: isVertical,
+          isPageFlip: isPageFlip,
+        );
+        final extent = extentOf(tester, toNext);
+
+        // 次の話が見えるまで動かす（まだ離さない）
+        final gesture = await tester.startGesture(const Offset(200, 400));
+        await gesture.moveBy(toNext * 30);
+        await gesture.moveBy(toNext * (extent * 0.3));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final arriving = tester.element(bodyOf(3));
+        final scrolling = tester.state(
+          find.descendant(of: bodyOf(3), matching: find.byType(Scrollable)),
+        );
+
+        // 半分を越えるまで動かして離し、次の話へ移る
+        await gesture.moveBy(toNext * (extent * 0.4));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(historyEpisodes().last, 3);
+        expect(arriving.mounted, isTrue);
+        expect(tester.element(bodyOf(3)), same(arriving));
+        expect(
+          tester.state(
+            find.descendant(of: bodyOf(3), matching: find.byType(Scrollable)),
+          ),
+          same(scrolling),
+        );
+        await drain(tester);
+      });
+
+      testWidgets('$name: 半分を越えても、指を離すまでは話が飛ばない', (tester) async {
+        await pumpReader(
+          tester,
+          isVertical: isVertical,
+          isPageFlip: isPageFlip,
+        );
+        final extent = extentOf(tester, toNext);
+        double startOf(int episode) {
+          final corner = tester.getTopLeft(bodyOf(episode));
+          return toNext.dx != 0 ? corner.dx : corner.dy;
+        }
+
+        final before = startOf(2);
+        final gesture = await tester.startGesture(const Offset(200, 400));
+        await gesture.moveBy(toNext * 30);
+        await gesture.moveBy(toNext * (extent * 0.65));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        // 今の話は指に付いて動いた所にあり、次の話はまだ入りきっていない
+        expect(startOf(2), lessThan(before - extent * 0.6));
+        expect(startOf(3), greaterThan(startOf(2) + extent * 0.9));
+        expect(startOf(3), greaterThan(before + extent * 0.25));
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await drain(tester);
+      });
+    }
+
+    testWidgets('開いた話が表示される', (tester) async {
+      await pumpReader(tester, episode: 4);
+
+      expect(bodyOf(4), findsOneWidget);
+      expect(bodyOf(3), findsNothing);
+      expect(bodyOf(5), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('続けて何話も送れて、送るたびに履歴と題が今の話になる', (tester) async {
+      await pumpReader(tester, episode: 1);
+      clearInteractions(repository);
+
+      for (final expected in [2, 3, 4]) {
+        await tester.dragFrom(const Offset(200, 400), const Offset(-300, 0));
+        await tester.pumpAndSettle();
+        expect(bodyOf(expected), findsOneWidget);
+        expect(bodyOf(expected - 1), findsNothing);
+      }
+      expect(historyEpisodes(), [2, 3, 4]);
+
+      // 操作バーを出すと、今の話の題になっている
+      await tester.tapAt(const Offset(200, 300));
+      await tester.pumpAndSettle();
+      expect(find.text('第4話'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('前の話へ戻っても、戻った先の話の本文は作り直されない', (tester) async {
+      await pumpReader(tester, episode: 3);
+      final extent = extentOf(tester, const Offset(-1, 0));
+
+      final gesture = await tester.startGesture(const Offset(200, 400));
+      await gesture.moveBy(const Offset(30, 0));
+      await gesture.moveBy(Offset(extent * 0.3, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final arriving = tester.element(bodyOf(2));
+
+      await gesture.moveBy(Offset(extent * 0.4, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(historyEpisodes().last, 2);
+      expect(tester.element(bodyOf(2)), same(arriving));
+      await drain(tester);
+    });
+
+    testWidgets('第1話より前へも、最終話より先へも送れない', (tester) async {
+      await pumpReader(tester, episode: 1, totalEpisodes: 2);
+      clearInteractions(repository);
+
+      await tester.dragFrom(const Offset(200, 400), const Offset(300, 0));
+      await tester.pumpAndSettle();
+      expect(bodyOf(1), findsOneWidget);
+
+      await tester.dragFrom(const Offset(200, 400), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await tester.dragFrom(const Offset(200, 400), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(bodyOf(2), findsOneWidget);
+      expect(bodyOf(3), findsNothing);
+      expect(historyEpisodes(), [2]);
+      await drain(tester);
+    });
+
+    testWidgets('1話だけの作品は、どちらへも送れない', (tester) async {
+      await pumpReader(tester, episode: 1, totalEpisodes: 1);
+      clearInteractions(repository);
+
+      await tester.dragFrom(const Offset(200, 400), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await tester.dragFrom(const Offset(200, 400), const Offset(300, 0));
+      await tester.pumpAndSettle();
+
+      expect(bodyOf(1), findsOneWidget);
+      expect(bodyOf(2), findsNothing);
+      verifyNever(
+        repository.addToHistory(
+          source: anyNamed('source'),
+          workId: anyNamed('workId'),
+          title: anyNamed('title'),
+          writer: anyNamed('writer'),
+          lastEpisode: anyNamed('lastEpisode'),
+        ),
+      );
+      await drain(tester);
     });
   });
 }
