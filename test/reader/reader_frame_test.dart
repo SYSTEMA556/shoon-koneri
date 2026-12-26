@@ -21,7 +21,6 @@ void main() {
     Size size = const Size(400, 800),
     bool controlsVisible = false,
     bool readAloud = false,
-    int bottomGuardPercent = 0,
     VoidCallback? onContentTap,
     VoidCallback? onPositionTap,
     // 出し入れの動きが終わるまで進めるか
@@ -59,7 +58,6 @@ void main() {
           readAloudBar: readAloud
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
-          bottomGuardPercent: bottomGuardPercent,
         ),
       ),
     );
@@ -94,6 +92,15 @@ void main() {
       await pumpFrame(tester);
 
       expect(contentRect(tester), const Rect.fromLTRB(0, 0, 400, 800));
+    });
+
+    testWidgets('画面の下の端のタップも、本文に届く', (tester) async {
+      var taps = 0;
+      await pumpFrame(tester, onContentTap: () => taps++);
+
+      await tester.tapAt(const Offset(200, 795));
+
+      expect(taps, 1);
     });
 
     testWidgets('読み上げの操作は、下の端の少し上に置く', (tester) async {
@@ -413,51 +420,6 @@ void main() {
       await pumpFrame(tester, insets: barsShown, settle: false);
       expect(find.byKey(positionKey), findsNothing);
       expect(find.byType(AppBar), findsNothing);
-    });
-  });
-
-  group('触っても何も起きない領域（画面下の誤操作よけ）', () {
-    testWidgets('場所は取らず、本文の下の端に重ねる', (tester) async {
-      var taps = 0;
-      await pumpFrame(
-        tester,
-        bottomGuardPercent: 10,
-        onContentTap: () => taps++,
-      );
-
-      expect(contentRect(tester), const Rect.fromLTRB(0, 0, 400, 800));
-      // 下から 10%（80）は、触っても本文に届かない
-      await tester.tapAt(const Offset(200, 760));
-      expect(taps, 0);
-      await tester.tapAt(const Offset(200, 700));
-      expect(taps, 1);
-    });
-
-    testWidgets('割合が 0 なら、下の端まで本文に届く', (tester) async {
-      var taps = 0;
-      await pumpFrame(tester, onContentTap: () => taps++);
-
-      await tester.tapAt(const Offset(200, 795));
-
-      expect(taps, 1);
-    });
-
-    testWidgets('操作バーを出している間、位置バーはこの領域より上に置く', (tester) async {
-      // 800 の 20% = 160。ナビゲーションバー（48）より高い
-      await pumpFrame(
-        tester,
-        controlsVisible: true,
-        bottomGuardPercent: 20,
-        insets: barsShown,
-      );
-
-      expect(tester.getRect(find.byKey(positionKey)).bottom, 800 - 160);
-    });
-
-    testWidgets('読み上げの操作は、この領域より上に置き、触れる', (tester) async {
-      await pumpFrame(tester, readAloud: true, bottomGuardPercent: 10);
-
-      expect(tester.getRect(find.byKey(readAloudKey)).bottom, 800 - 80 - 8);
     });
   });
 

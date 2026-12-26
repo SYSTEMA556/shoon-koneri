@@ -279,29 +279,4 @@ void main() {
       expect(gestureDetector.onHorizontalDragEnd, isNull);
     });
   });
-
-  group('触っても何も起きない領域（フォークで追加）', () {
-    testWidgets('領域の中のタップは、下の画面に届かない', (tester) async {
-      var tapped = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => tapped = true,
-            child: const Stack(
-              children: [
-                SizedBox.expand(),
-                ReaderBottomGuard(height: 100),
-              ],
-            ),
-          ),
-        ),
-      );
-      final size = tester.getSize(find.byType(Stack).first);
-      await tester.tapAt(Offset(size.width / 2, size.height - 20));
-      expect(tapped, isFalse);
-      await tester.tapAt(Offset(size.width / 2, 100));
-      expect(tapped, isTrue);
-    });
-  });
 }

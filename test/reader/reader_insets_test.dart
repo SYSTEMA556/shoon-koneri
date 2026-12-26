@@ -160,16 +160,4 @@ void main() {
       );
     });
   });
-
-  group('bottomGuardHeight（触っても何も起きない領域の高さ）', () {
-    test('画面の高さの割合で決まる', () {
-      expect(bottomGuardHeight(screenHeight: 800, percent: 10), 80);
-      expect(bottomGuardHeight(screenHeight: 800, percent: 0), 0);
-    });
-
-    test('割合は 0〜25% に収める', () {
-      expect(bottomGuardHeight(screenHeight: 800, percent: 60), 200);
-      expect(bottomGuardHeight(screenHeight: 800, percent: -5), 0);
-    });
-  });
 }

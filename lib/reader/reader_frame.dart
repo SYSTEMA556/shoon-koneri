@@ -7,12 +7,10 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:novelty/reader/reader_insets.dart';
-import 'package:novelty/widgets/gesture_shield.dart';
 
 /// 読書画面の枠。
 ///
@@ -38,7 +36,6 @@ class ReaderFrame extends HookWidget {
     required this.controls,
     required this.content,
     required this.positionBar,
-    required this.bottomGuardPercent,
     this.ink,
     this.readAloudBar,
     super.key,
@@ -80,13 +77,6 @@ class ReaderFrame extends HookWidget {
   /// 今のページ（位置）とシークバー。
   final Widget positionBar;
 
-  /// 画面の下の端の、触っても何も起きない領域の高さ
-  /// （画面の高さに対する割合、%）。
-  ///
-  /// 場所は取らず、本文の上に重ねる。操作バーを出している間は、位置バーを
-  /// この領域より上に置く。
-  final int bottomGuardPercent;
-
   /// 読み上げの操作（読み上げていなければ null）。
   final Widget? readAloudBar;
 
@@ -116,10 +106,6 @@ class ReaderFrame extends HookWidget {
       viewPadding: insets.chrome,
     );
 
-    final guard = bottomGuardHeight(
-      screenHeight: media.size.height,
-      percent: bottomGuardPercent,
-    );
     final readAloudBar = this.readAloudBar;
     final ground = background ?? Theme.of(context).scaffoldBackgroundColor;
     final edge = (ink ?? Theme.of(context).colorScheme.onSurface).withValues(
@@ -141,9 +127,6 @@ class ReaderFrame extends HookWidget {
               child: content,
             ),
           ),
-          // 画面の下の端の、触っても何も起きない領域。端末の戻る・ホームの
-          // 操作で、ページ送りが反応しないようにする（高さは設定で変えられる）
-          if (guard > 0) ReaderBottomGuard(height: guard),
           // 下の端に重ねるもの。下から、位置バー、読み上げの操作
           Positioned(
             left: 0,
@@ -170,19 +153,15 @@ class ReaderFrame extends HookWidget {
                     alignment: Alignment.bottomCenter,
                     fit: StackFit.passthrough,
                     children: [
-                      // 読んでいる間に空けておく高さ（触っても何も起きない領域が
-                      // あれば、その上まで）。位置バーがこれより高く出てきたら、
-                      // 読み上げの操作を押し上げる
-                      SizedBox(
-                        height: math.max(guard, insets.reading.padding.bottom),
-                      ),
+                      // 読んでいる間に空けておく高さ。位置バーがこれより高く
+                      // 出てきたら、読み上げの操作を押し上げる
+                      SizedBox(height: insets.reading.padding.bottom),
                       _Reveal(
                         visible: controlsVisible,
                         from: _Edge.bottom,
                         child: _PositionBarOverlay(
-                          // 端末のナビゲーションバーと、触っても何も起きない
-                          // 領域の、どちらよりも上に置く
-                          bottom: math.max(guard, insets.chrome.bottom),
+                          // 端末のナビゲーションバーのすぐ上に置く
+                          bottom: insets.chrome.bottom,
                           ground: ground,
                           edge: edge,
                           child: positionBar,

@@ -209,10 +209,6 @@ class LocalTextReaderPage extends HookConsumerWidget {
     final colors = settingsValue?.colorTheme ?? ReaderColorTheme.system;
     final zones = settingsValue?.tapZoneConfig;
     final guideOpacity = (settingsValue?.tapZoneGuideOpacity ?? 0) / 100;
-    // 画面の下の端の、触っても何も起きない領域の高さ（画面の高さの %）
-    final bottomGuardPercent =
-        settingsValue?.bottomGuardPercent ??
-        AppSettings.defaultBottomGuardPercent;
     final mode = readingModeKey(isVertical: isVertical, isPageFlip: isPageFlip);
 
     void closeSample() {
@@ -432,7 +428,6 @@ class LocalTextReaderPage extends HookConsumerWidget {
       readAloudBar: readAloud.isActive
           ? ReadAloudBar(controller: readAloud)
           : null,
-      bottomGuardPercent: bottomGuardPercent,
     );
   }
 

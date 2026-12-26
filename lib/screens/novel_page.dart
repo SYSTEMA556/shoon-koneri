@@ -609,7 +609,6 @@ class NovelPage extends HookConsumerWidget {
                 ),
                 _ => null,
               },
-              bottomGuardPercent: settings.bottomGuardPercent,
             );
           },
           loading: () => Scaffold(

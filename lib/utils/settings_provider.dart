@@ -37,7 +37,6 @@ class AppSettings {
     this.tapZoneReversed = false,
     this.tapZoneDisablePrevious = false,
     this.tapZoneGuideOpacity = 0,
-    this.bottomGuardPercent = defaultBottomGuardPercent,
     this.rankingCardView = false,
     this.adultSitesEnabled = false,
     this.localGridEnabled = false,
@@ -134,20 +133,6 @@ class AppSettings {
   /// ページボタンの領域を本文の上に薄く表示する濃さ（%。0 で非表示）。
   final int tapZoneGuideOpacity;
 
-  /// [bottomGuardPercent] の既定値。
-  ///
-  /// 読んでいる間は端末のバーを隠していて、戻る・ホームのボタンは操作バーと
-  /// 一緒にしか出てこない。既定では、触れない領域は作らない（0%）。
-  static const int defaultBottomGuardPercent = 0;
-
-  /// 読書画面の下の端の、触っても何も起きない領域の高さ
-  /// （画面の高さに対する%）。フォークで追加。
-  ///
-  /// Android の戻る・ホームのボタンやジェスチャーを使うときに、
-  /// 誤ってページが進んだりシークバーが動いたりしないようにする。
-  /// 場所は取らず、本文の上に重ねる。
-  final int bottomGuardPercent;
-
   /// ランキングをカード（2列）で表示するか。フォークで追加。
   final bool rankingCardView;
 
@@ -208,7 +193,6 @@ class AppSettings {
     bool? tapZoneReversed,
     bool? tapZoneDisablePrevious,
     int? tapZoneGuideOpacity,
-    int? bottomGuardPercent,
     bool? rankingCardView,
     bool? adultSitesEnabled,
     bool? localGridEnabled,
@@ -245,7 +229,6 @@ class AppSettings {
       tapZoneDisablePrevious:
           tapZoneDisablePrevious ?? this.tapZoneDisablePrevious,
       tapZoneGuideOpacity: tapZoneGuideOpacity ?? this.tapZoneGuideOpacity,
-      bottomGuardPercent: bottomGuardPercent ?? this.bottomGuardPercent,
       rankingCardView: rankingCardView ?? this.rankingCardView,
       adultSitesEnabled: adultSitesEnabled ?? this.adultSitesEnabled,
       localGridEnabled: localGridEnabled ?? this.localGridEnabled,
@@ -286,7 +269,6 @@ class Settings extends _$Settings {
   static const _tapZoneReversedKey = 'tap_zone_reversed';
   static const _tapZoneDisablePreviousKey = 'tap_zone_disable_previous';
   static const _tapZoneGuideOpacityKey = 'tap_zone_guide_opacity';
-  static const _bottomGuardPercentKey = 'bottom_guard_percent';
   static const _rankingCardViewKey = 'ranking_card_view';
   static const _adultSitesEnabledKey = 'adult_sites_enabled';
   static const _localGridEnabledKey = 'local_grid_enabled';
@@ -359,9 +341,6 @@ class Settings extends _$Settings {
         await repo.getBool(_tapZoneDisablePreviousKey) ?? false;
     final tapZoneGuideOpacity =
         await repo.getInt(_tapZoneGuideOpacityKey) ?? 0;
-    final bottomGuardPercent =
-        await repo.getInt(_bottomGuardPercentKey) ??
-        AppSettings.defaultBottomGuardPercent;
     final rankingCardView = await repo.getBool(_rankingCardViewKey) ?? false;
     final adultSitesEnabled =
         await repo.getBool(_adultSitesEnabledKey) ?? false;
@@ -399,7 +378,6 @@ class Settings extends _$Settings {
       tapZoneReversed: tapZoneReversed,
       tapZoneDisablePrevious: tapZoneDisablePrevious,
       tapZoneGuideOpacity: tapZoneGuideOpacity,
-      bottomGuardPercent: bottomGuardPercent,
       rankingCardView: rankingCardView,
       adultSitesEnabled: adultSitesEnabled,
       localGridEnabled: localGridEnabled,
@@ -512,13 +490,6 @@ class Settings extends _$Settings {
       tapZoneDisablePrevious: disablePrevious,
       tapZoneGuideOpacity: guideOpacity,
     ),
-  );
-
-  /// 読書画面の下に空けておく帯の高さ（%）を保存する。
-  Future<void> setBottomGuardPercent(int percent) => _save(
-    'bottom guard',
-    (repo) => repo.setInt(_bottomGuardPercentKey, percent),
-    (s) => s.copyWith(bottomGuardPercent: percent),
   );
 
   /// ランキングをカードで表示するかを保存する。

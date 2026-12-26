@@ -105,14 +105,6 @@ class ReaderInsets {
   }
 }
 
-/// 画面の下の端の、触っても何も起きない領域の高さ。
-///
-/// 画面の高さ（[screenHeight]）の [percent]%（0〜25% に収める）。
-double bottomGuardHeight({
-  required double screenHeight,
-  required int percent,
-}) => screenHeight * percent.clamp(0, 25) / 100;
-
 // 辺ごとに、[choose] で選んだほうを取る
 EdgeInsets _pick(
   EdgeInsets a,
