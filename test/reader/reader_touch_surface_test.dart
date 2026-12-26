@@ -371,6 +371,44 @@ void main() {
     });
   });
 
+  group('後始末', () {
+    testWidgets('指が触れている間に画面が閉じても、何も起きない', (tester) async {
+      final haptics = recordHaptics(tester);
+      final intents = await pumpSurface(tester);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 100));
+      // 触れたまま、受け口ごと画面を外す
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.up(timeStamp: const Duration(milliseconds: 700));
+      await tester.pump();
+
+      expect(intents, isEmpty);
+      expect(haptics, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('取り消された指（システムに奪われた指）は、操作にしない', (tester) async {
+      final haptics = recordHaptics(tester);
+      final intents = await pumpSurface(tester);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.cancel();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(intents, isEmpty);
+      expect(haptics, isEmpty);
+
+      // 次のタップは、ふつうに受け取る
+      await tester.tapAt(center);
+      expect(intents, [ReaderIntent.menu]);
+    });
+  });
+
   group('ページボタンの目印', () {
     testWidgets('濃さが 0 より大きければ出す', (tester) async {
       await pumpSurface(tester, zones: zones, guideOpacity: 0.3);
