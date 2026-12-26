@@ -87,7 +87,10 @@ lib/
 | 状態機械 | `read_aloud/read_aloud_controller.dart` | 再生・一時停止・移動、先読み、世代管理 | 静的フック経由のみ |
 | 純粋ロジック | `read_aloud/read_aloud_remote.dart` | ボタン・割り込みを操作に置き換える規則 | なし |
 | 純粋ロジック | `reader/reader_touch.dart`・`reader_touch_session.dart`・`page_turn.dart` | 読書画面の指の操作とページ移動の決まり。状態は不変の値で持ち、`(状態, 出来事) → (新しい状態, 頼みごと)` を返す関数（`reduceTouch`・`reducePageTurn`・`reduceReaderChrome`）だけが書き換える | なし |
+| 純粋ロジック | `reader/episode_slots.dart` | Web 小説の話の番号と、話を並べる枠の対応（第1話が 0 番で固定。話を送っても同じ話は同じ枠にある） | なし |
 | 受け口 | `reader/reader_touch_surface.dart`・`reader_navigation.dart` | 起きたこと（指・スクロール・移動の終わり）を出来事にして上の関数へ渡し、返ってきた頼みごと（振動・待ち・ページを動かす）を実行する。判断はしない | 振動（長押しの合図） |
+| 画面の枠 | `reader/reader_frame.dart` | 読書画面の置き方（本文・位置バー・下の帯・読み上げの操作・操作バー）と、端末の余白の避け方。2つの読書画面が同じ枠を使う | なし |
+| 端末連携 | `reader/reader_system_bars.dart` | 読書画面を開いている間、端末のバー（状態バー・ナビゲーションバー）を隠す。隠したい画面の数を1か所で数え、0 と 1 の境目でだけ端末へ頼む | SystemChrome |
 | 端末連携 | `read_aloud/read_aloud_media.dart` | メディアセッション・音のフォーカス | audio_service / audio_session |
 | 端末連携 | `read_aloud/voicevox/voicevox_engine.dart` ↔ `VoicevoxBridge.kt` / `voicevox_desktop.dart` | VOICEVOX の合成と再生 | MethodChannel / FFI |
 | 永続化 | `backup/novelty_local_backup.dart` | `reader/`・`local_library/` の JSON を zip に | ファイルのみ |
