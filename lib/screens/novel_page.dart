@@ -17,6 +17,8 @@ import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
+import 'package:novelty/reader/reader_touch.dart';
+import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/reader/web_reading_positions.dart';
 import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
@@ -436,6 +438,39 @@ class NovelPage extends HookConsumerWidget {
           );
         }
 
+        // 本文の上の指の操作を実行する（何の操作かは reader_touch.dart が決める）
+        void onReaderIntent(ReaderIntent intent, AppSettings appSettings) {
+          switch (intent) {
+            case ReaderIntent.none:
+              return;
+            case ReaderIntent.menu:
+              isAppBarVisible.value = !isAppBarVisible.value;
+            case ReaderIntent.pin:
+              unawaited(addPinAt(currentEpisode.value, appSettings));
+            case ReaderIntent.next:
+            case ReaderIntent.previous:
+              final direction = intent == ReaderIntent.next ? 1 : -1;
+              final moved = navigationFor(currentEpisode.value).move(
+                direction,
+                isVertical: appSettings.isVertical,
+                isPageFlip: appSettings.isPageFlip,
+              );
+              if (moved) return;
+              // 話の最後（最初）でさらに進む（戻る）と前後の話へ
+              unawaited(
+                direction > 0
+                    ? pageController.nextPage(
+                        duration: ReaderMotion.episodeTurn,
+                        curve: ReaderMotion.curve,
+                      )
+                    : pageController.previousPage(
+                        duration: ReaderMotion.episodeTurn,
+                        curve: ReaderMotion.curve,
+                      ),
+              );
+          }
+        }
+
         return settings.when(
           data: (settings) {
             return Scaffold(
@@ -493,12 +528,15 @@ class NovelPage extends HookConsumerWidget {
               body: Column(
                 children: [
                   Expanded(
-                    child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                // 本文タップでAppBarの表示/非表示を切り替える
-                onTap: () {
-                  isAppBarVisible.value = !isAppBarVisible.value;
-                },
+                    child: Stack(
+                  children: [
+                    // 本文の上の指の操作（タップ・長押し・ページ送りの動き）は、
+                    // ここ1か所で受ける
+                    ReaderTouchSurface(
+                isVertical: settings.isVertical,
+                zones: settings.tapZoneConfig,
+                guideOpacity: settings.tapZoneGuideOpacity / 100,
+                onIntent: (intent) => onReaderIntent(intent, settings),
                 child: Stack(
                   children: [
                     PageView.builder(
@@ -543,9 +581,6 @@ class NovelPage extends HookConsumerWidget {
                               isVertical: settings.isVertical,
                               isPageFlip: settings.isPageFlip,
                             ),
-                            child: GestureDetector(
-                            onLongPress: () =>
-                                unawaited(addPinAt(episodeNum, settings)),
                             child: NovelContent(
                             source: source,
                             workId: workId,
@@ -562,27 +597,6 @@ class NovelPage extends HookConsumerWidget {
                             highlightEnd: episodeNum == readingEpisode.value
                                 ? speaking?.end
                                 : null,
-                            // 中央タップでバーの表示を切り替え、
-                            // 端のタップはページボタンにする
-                            onMenuTap: () =>
-                                isAppBarVisible.value = !isAppBarVisible.value,
-                            // 話の最後（最初）でさらに進む（戻る）と前後の話へ
-                            onOverflow: (direction) => unawaited(
-                              direction > 0
-                                  ? pageController.nextPage(
-                                      duration: const Duration(
-                                        milliseconds: 300,
-                                      ),
-                                      curve: Curves.easeOut,
-                                    )
-                                  : pageController.previousPage(
-                                      duration: const Duration(
-                                        milliseconds: 300,
-                                      ),
-                                      curve: Curves.easeOut,
-                                    ),
-                            ),
-                          ),
                           ),
                           ),
                         );
@@ -590,7 +604,11 @@ class NovelPage extends HookConsumerWidget {
                     ),
                     // 縦書きモード時、ホームジェスチャーとの競合を防ぐためシールドを表示
                     if (settings.isVertical) const GestureShield(),
+                  ],
+                ),
+              ),
                     // 読み上げ中（一時停止中を含む）は操作ボタンを出す
+                    // （本文ではないので、指の受け口の外に置く）
                     if (readAloud.value case final controller?
                         when controller.isActive)
                       Positioned(
@@ -601,7 +619,6 @@ class NovelPage extends HookConsumerWidget {
                       ),
                   ],
                 ),
-              ),
                   ),
                   // 今の話の中のページ（位置）とシークバー
                   ReaderPositionBar(

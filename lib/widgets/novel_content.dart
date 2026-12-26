@@ -7,10 +7,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/reader/line_length.dart';
-import 'package:novelty/reader/reader_appearance.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_width.dart';
-import 'package:novelty/reader/tap_zone_guide.dart';
 import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/font_family.dart';
@@ -28,8 +26,6 @@ class NovelContent extends HookConsumerWidget {
     required this.episode,
     this.revised,
     this.isAppBarVisible = false,
-    this.onMenuTap,
-    this.onOverflow,
     this.navigation,
     this.highlightStart,
     this.highlightEnd,
@@ -55,12 +51,6 @@ class NovelContent extends HookConsumerWidget {
   /// 本文側では上部のパディングを不要にする。
   /// `false` の場合、本文側で上部のセーフエリアを確保する。
   final bool isAppBarVisible;
-
-  /// 本文の中央をタップしたときの処理（ページボタンを有効にする）。
-  final VoidCallback? onMenuTap;
-
-  /// ページボタンで話の端を越えようとしたときの処理（1: 次の話、-1: 前の話）。
-  final ValueChanged<int>? onOverflow;
 
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）。
   final ReaderNavigation? navigation;
@@ -95,8 +85,6 @@ class NovelContent extends HookConsumerWidget {
         episode: episode,
         settings: settings,
         content: contentAsync,
-        onMenuTap: onMenuTap,
-        onOverflow: onOverflow,
         navigation: navigation,
         highlightStart: highlightStart,
         highlightEnd: highlightEnd,
@@ -120,8 +108,6 @@ class NovelContentBody extends HookWidget {
     this.highlightStart,
     this.highlightEnd,
     this.navigation,
-    this.onMenuTap,
-    this.onOverflow,
     super.key,
   });
 
@@ -150,15 +136,6 @@ class NovelContentBody extends HookWidget {
 
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）
   final ReaderNavigation? navigation;
-
-  /// 本文の中央（ページボタン以外）をタップしたときの処理。
-  ///
-  /// 指定するとページボタンが有効になる（読書画面で使う）。
-  final VoidCallback? onMenuTap;
-
-  /// ページボタンで端を越えて進もう（1）・戻ろう（-1）としたときの処理
-  /// （Web小説で前後の話へ移るのに使う）。
-  final ValueChanged<int>? onOverflow;
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +189,7 @@ class NovelContentBody extends HookWidget {
       [contentData, settingsData?.isRubyEnabled],
     );
     final tategakiElements = conversion?.elements;
-    // 外から渡されなければ自前で持つ（ページボタンでの移動に使う）
+    // 外から渡されなければ自前で持つ（幅を変えたときの位置合わせに使う）
     final ownNavigation = useMemoized(ReaderNavigation.new);
     useEffect(() => ownNavigation.dispose, [ownNavigation]);
     final nav = navigation ?? ownNavigation
@@ -411,7 +388,6 @@ class NovelContentBody extends HookWidget {
         );
         return _decorate(
           settingsData,
-          nav,
           ReaderWidthFrame(
             percent: settingsData.readerWidthPercent,
             child: body,
@@ -423,65 +399,14 @@ class NovelContentBody extends HookWidget {
     );
   }
 
-  /// 色調の背景と、ページボタン（タップでのページ送り）を付ける。
-  Widget _decorate(AppSettings settings, ReaderNavigation nav, Widget body) {
-    var result = body;
-    final menu = onMenuTap;
-    if (menu != null) {
-      final config = settings.tapZoneConfig;
-      final guideOpacity = settings.tapZoneGuideOpacity / 100;
-      result = LayoutBuilder(
-        builder: (context, constraints) {
-          final size = constraints.biggest;
-          return GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTapUp: (details) {
-              final action =
-                  config?.actionAt(
-                    details.localPosition,
-                    size,
-                    isVertical: settings.isVertical,
-                  ) ??
-                  TapAction.menu;
-              switch (action) {
-                case TapAction.menu:
-                  menu();
-                case TapAction.next:
-                case TapAction.previous:
-                  final direction = action == TapAction.next ? 1 : -1;
-                  final moved = nav.move(
-                    direction,
-                    isVertical: settings.isVertical,
-                    isPageFlip: settings.isPageFlip,
-                  );
-                  if (!moved) onOverflow?.call(direction);
-              }
-            },
-            child: Stack(
-              children: [
-                Positioned.fill(child: body),
-                // ページボタンの場所を薄く示す（設定で濃さを 0 にすると非表示）
-                if (config != null && guideOpacity > 0)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: TapZoneGuide(
-                        config: config,
-                        isVertical: settings.isVertical,
-                        opacity: guideOpacity,
-                        showLabels: false,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
-      );
-    }
+  /// 色調の背景を付ける。
+  ///
+  /// 本文の上の指の操作（タップ・長押し・ページ送り）は、読書画面の側に置く
+  /// `ReaderTouchSurface` が受ける。
+  Widget _decorate(AppSettings settings, Widget body) {
     final background = settings.colorTheme.background;
-    if (background != null) {
-      result = ColoredBox(color: background, child: result);
-    }
-    return result;
+    return background == null
+        ? body
+        : ColoredBox(color: background, child: body);
   }
 }
