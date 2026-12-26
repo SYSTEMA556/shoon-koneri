@@ -21,6 +21,7 @@ import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
+import 'package:novelty/reader/reader_appearance.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
 import 'package:novelty/reader/reader_touch.dart';
@@ -197,17 +198,20 @@ class LocalTextReaderPage extends HookConsumerWidget {
       ),
       initialAction: ReaderIntent.none,
     );
+    // 設定を読み込むまでは、既定の見た目で組む。
+    // 「まだ読み込めていない」を解くのはここだけで、下では決まった値を使う
     final settingsValue = settings.value;
     final isVertical = settingsValue?.isVertical ?? false;
+    final isPageFlip = settingsValue?.isPageFlip ?? false;
+    final colors = settingsValue?.colorTheme ?? ReaderColorTheme.system;
+    final zones = settingsValue?.tapZoneConfig;
+    final guideOpacity = (settingsValue?.tapZoneGuideOpacity ?? 0) / 100;
     // 画面の下に空けておく、触っても何も起きない帯の高さ
     final guardHeight = ReaderBottomGuard.heightOf(
       context,
       settingsValue?.bottomGuardPercent ?? 10,
     );
-    final mode = readingModeKey(
-      isVertical: isVertical,
-      isPageFlip: settingsValue?.isPageFlip ?? false,
-    );
+    final mode = readingModeKey(isVertical: isVertical, isPageFlip: isPageFlip);
 
     void closeSample() {
       if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
@@ -286,7 +290,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
           navigation.move(
             intent == ReaderIntent.next ? 1 : -1,
             isVertical: isVertical,
-            isPageFlip: settingsValue?.isPageFlip ?? false,
+            isPageFlip: isPageFlip,
           );
         case ReaderIntent.pin:
           // 今見ている所にしおりを挟む（フォークで追加）。
@@ -297,7 +301,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
               : document.segmentIndexAtProgress(
                   navigation.currentFraction(
                     isVertical: isVertical,
-                    isPageFlip: settingsValue?.isPageFlip ?? false,
+                    isPageFlip: isPageFlip,
                   ),
                 );
           unawaited(
@@ -320,7 +324,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
         navigation.seekWhenReady(
           fraction,
           isVertical: isVertical,
-          isPageFlip: settingsValue?.isPageFlip ?? false,
+          isPageFlip: isPageFlip,
         ),
       );
       return null;
@@ -328,8 +332,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
 
     // しおりの場所へ移る
     void goToPin(PinnedBookmark pin) {
-      final pageFlip = isVertical && (settingsValue?.isPageFlip ?? false);
-      if (pageFlip) {
+      if (isVertical && isPageFlip) {
         final count = navigation.pageCount.value;
         if (count > 1) {
           navigation.jumpToPage((pin.fraction * (count - 1)).round());
@@ -341,15 +344,15 @@ class LocalTextReaderPage extends HookConsumerWidget {
 
     return Scaffold(
       // 本文の色調に合わせて、余白やバーの背景も同じ色にする
-      backgroundColor: settingsValue?.colorTheme.background,
+      backgroundColor: colors.background,
       appBar: chrome.state.controlsVisible
           ? AppBar(
               // 本文の色調（生成り・ダークなど）と同じ色にして、境目を作らない
-              backgroundColor: settingsValue?.colorTheme.background,
-              foregroundColor: settingsValue?.colorTheme.text,
+              backgroundColor: colors.background,
+              foregroundColor: colors.text,
               titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
-                color: settingsValue?.colorTheme.text,
+                color: colors.text,
               ),
               title: Text(title, overflow: TextOverflow.ellipsis),
               actions: [
@@ -389,7 +392,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
                         ref,
                         readAloud,
                         navigation,
-                        settingsValue,
+                        isVertical: isVertical,
+                        isPageFlip: isPageFlip,
                       ),
                     ),
                   ),
@@ -420,8 +424,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
                 // ここ1か所で受ける（上の余白も本文の続きとして扱う）
                 child: ReaderTouchSurface(
                   isVertical: isVertical,
-                  zones: settingsValue?.tapZoneConfig,
-                  guideOpacity: (settingsValue?.tapZoneGuideOpacity ?? 0) / 100,
+                  zones: zones,
+                  guideOpacity: guideOpacity,
                   canPin: id != null,
                   onIntent: onReaderIntent,
                   child: SafeArea(
@@ -448,8 +452,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
               child: ReaderPositionBar(
                 navigation: navigation,
                 isVertical: isVertical,
-                isPageFlip: settingsValue?.isPageFlip ?? false,
-                textColor: settingsValue?.colorTheme.text,
+                isPageFlip: isPageFlip,
+                textColor: colors.text,
                 controlsVisible: chrome.state.controlsVisible,
                 onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
@@ -477,9 +481,10 @@ class LocalTextReaderPage extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ReadAloudController controller,
-    ReaderNavigation navigation,
-    AppSettings? settings,
-  ) async {
+    ReaderNavigation navigation, {
+    required bool isVertical,
+    required bool isPageFlip,
+  }) async {
     final document = controller.document;
     if (document.segments.isEmpty) {
       showNothingToReadAloud(context);
@@ -497,8 +502,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
     final ttsOffset = saved?.ttsOffset;
     final pins = saved?.pins ?? const <PinnedBookmark>[];
     final fraction = navigation.currentFraction(
-      isVertical: settings?.isVertical ?? false,
-      isPageFlip: settings?.isPageFlip ?? false,
+      isVertical: isVertical,
+      isPageFlip: isPageFlip,
     );
 
     final choice = await showReadAloudStartSheet(context, [
