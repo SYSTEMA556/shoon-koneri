@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
@@ -145,34 +143,9 @@ class NovelContentBody extends HookWidget {
       return brightness == Brightness.dark ? Colors.white : Colors.black;
     }, [Theme.of(context).brightness]);
 
-    // エピソード表示中は常にimmersiveStickyモードを設定
-    useEffect(() {
-      Future<void> setUiMode() async {
-        try {
-          // 縦書き・横書き問わず常にimmersiveStickyを使用
-          await SystemChrome.setEnabledSystemUIMode(
-            SystemUiMode.immersiveSticky,
-          );
-        } on PlatformException catch (e, s) {
-          // プラットフォームチャネルのエラーをログに出力
-          debugPrint('Failed to set SystemUIMode: $e\n$s');
-        }
-      }
-
-      // エピソード表示中は常にUIモードを設定
-      unawaited(setUiMode());
-
-      // クリーンアップ: ウィジェット破棄時はedgeToEdgeに戻す
-      return () {
-        unawaited(
-          SystemChrome.setEnabledSystemUIMode(
-            SystemUiMode.edgeToEdge,
-          ).catchError((Object e, StackTrace s) {
-            debugPrint('Failed to reset SystemUIMode on dispose: $e\n$s');
-          }),
-        );
-      };
-    }, [settings]);
+    // 端末のバー（状態バー・ナビゲーションバー）の表示は、ここでは触らない。
+    // 前後の話のぶんも同時に作られるので、読書画面の側が1か所で持つ
+    // （reader_system_bars.dart）
 
     // 縦書き要素への変換をメモ化する。
     // 同一のコンテンツ・ルビ設定なら同じリストインスタンスを返すことで、

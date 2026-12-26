@@ -182,7 +182,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('SystemUiMode設定', () {
+  group('端末のバーの表示', () {
     final uiModeCalls = <MethodCall>[];
 
     setUp(() {
@@ -191,7 +191,9 @@ void main() {
           .setMockMethodCallHandler(
             SystemChannels.platform,
             (methodCall) async {
-              uiModeCalls.add(methodCall);
+              if (methodCall.method == 'SystemChrome.setEnabledSystemUIMode') {
+                uiModeCalls.add(methodCall);
+              }
               return null;
             },
           );
@@ -202,64 +204,26 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    testWidgets('縦書き設定時にimmersiveStickyが設定されること', (tester) async {
-      await pumpWidget(
-        tester,
-        contentValue: AsyncData(testContent),
-        settingsValue: AsyncData(
-          defaultTestSettings.copyWith(isVertical: true),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final uiModeCall = uiModeCalls.firstWhere(
-        (call) => call.method == 'SystemChrome.setEnabledSystemUIMode',
-      );
-      expect(uiModeCall.arguments, 'SystemUiMode.immersiveSticky');
-    });
-
-    testWidgets('横書き設定時にもimmersiveStickyが設定されること', (tester) async {
-      await pumpWidget(
-        tester,
-        contentValue: AsyncData(testContent),
-        settingsValue: AsyncData(
-          defaultTestSettings.copyWith(isVertical: false),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final uiModeCall = uiModeCalls.firstWhere(
-        (call) => call.method == 'SystemChrome.setEnabledSystemUIMode',
-      );
-      // 横書き・縦書き問わず常にimmersiveStickyを期待
-      expect(uiModeCall.arguments, 'SystemUiMode.immersiveSticky');
-    });
-
-    testWidgets('ウィジェット破棄時にedgeToEdgeに戻ること', (tester) async {
-      await pumpWidget(
-        tester,
-        contentValue: AsyncData(testContent),
-        settingsValue: AsyncData(
-          defaultTestSettings.copyWith(isVertical: true),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // ウィジェットを破棄
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SizedBox(),
+    // 前後の話のぶんも同時に作られるので、本文の部品が1つずつ切り替えると、
+    // 隣の話が外れただけで、読んでいる最中にバーが出てしまう。
+    // 切り替えは読書画面の側（useReaderSystemBars）が持つ
+    testWidgets('本文の部品は、作られても外れても、端末のバーの表示に触らない', (tester) async {
+      for (final isVertical in [true, false]) {
+        await pumpWidget(
+          tester,
+          contentValue: AsyncData(testContent),
+          settingsValue: AsyncData(
+            defaultTestSettings.copyWith(isVertical: isVertical),
           ),
-        ),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: SizedBox())),
       );
       await tester.pumpAndSettle();
 
-      // 破棄時の呼び出しを確認
-      final disposeCall = uiModeCalls.lastWhere(
-        (call) => call.method == 'SystemChrome.setEnabledSystemUIMode',
-      );
-      expect(disposeCall.arguments, 'SystemUiMode.edgeToEdge');
+      expect(uiModeCalls, isEmpty);
     });
   });
 }

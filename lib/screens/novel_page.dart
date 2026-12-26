@@ -17,6 +17,7 @@ import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
+import 'package:novelty/reader/reader_system_bars.dart';
 import 'package:novelty/reader/reader_touch.dart';
 import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/reader/web_reading_positions.dart';
@@ -62,6 +63,8 @@ class NovelPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // この画面を開いている間、端末のバーを隠す
+    useReaderSystemBars(ref);
     final novelInfoAsync = ref.watch(
       novelInfoWithCacheProvider(source, workId),
     );

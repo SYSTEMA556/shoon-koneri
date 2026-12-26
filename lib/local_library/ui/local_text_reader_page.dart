@@ -24,6 +24,7 @@ import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/reader/reader_appearance.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/reader/reader_position_bar.dart';
+import 'package:novelty/reader/reader_system_bars.dart';
 import 'package:novelty/reader/reader_touch.dart';
 import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
@@ -187,6 +188,8 @@ class LocalTextReaderPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // この画面を開いている間、端末のバーを隠す
+    useReaderSystemBars(ref);
     final settings = ref.watch(settingsProvider);
     // 操作バーの表示（本文に集中できるよう、初めは隠す）。
     // 書き換えは reduceReaderChrome に任せ、ここからは操作を伝えるだけ
