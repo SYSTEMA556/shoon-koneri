@@ -6,6 +6,7 @@
 /// 配置が食い違わない。
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import 'package:novelty/widgets/gesture_shield.dart';
 /// （[controls]）を、下に位置バー（[positionBar]）を、本文に重ねて出す。
 /// このとき読書画面は端末のバーも出すので（reader_system_bars.dart）、
 /// 位置バーは端末のナビゲーションバーのすぐ上に置く。
+/// 操作バーは上の端から、位置バーは下の端から、滑り出てくる。
 ///
 /// 重ねて出すのは、出し入れで本文の枠を変えないため。枠が変わると、
 /// 縦書きのページ送りでは全ページを分割し直すことになる。同じ理由で、
@@ -44,6 +46,12 @@ class ReaderFrame extends HookWidget {
 
   /// 読み上げの操作と、その下のもの（位置バー、または画面の下の端）との間隔。
   static const double readAloudBarGap = 8;
+
+  /// 操作バーと位置バーが、滑り出てくるのにかける時間。
+  static const Duration revealDuration = Duration(milliseconds: 250);
+
+  /// 操作バーと位置バーが、滑って消えるのにかける時間。
+  static const Duration concealDuration = Duration(milliseconds: 200);
 
   /// 余白の色（本文の色調に合わせる。端末に合わせる場合は null）。
   final Color? background;
@@ -147,36 +155,116 @@ class ReaderFrame extends HookWidget {
                       ),
                       child: _SideInsets(child: readAloudBar),
                     ),
-                  if (controlsVisible)
-                    _PositionBarOverlay(
-                      // 端末のナビゲーションバーと、触っても何も起きない領域の、
-                      // どちらよりも上に置く
-                      bottom: math.max(guard, insets.chrome.bottom),
-                      ground: ground,
-                      edge: edge,
-                      child: positionBar,
-                    )
-                  else
-                    // 読んでいる間は、下の端（触っても何も起きない領域があれば
-                    // その上）まで空けるだけ
-                    SizedBox(
-                      height: math.max(guard, insets.reading.padding.bottom),
-                    ),
+                  Stack(
+                    alignment: Alignment.bottomCenter,
+                    fit: StackFit.passthrough,
+                    children: [
+                      // 読んでいる間に空けておく高さ（触っても何も起きない領域が
+                      // あれば、その上まで）。位置バーがこれより高く出てきたら、
+                      // 読み上げの操作を押し上げる
+                      SizedBox(
+                        height: math.max(guard, insets.reading.padding.bottom),
+                      ),
+                      _Reveal(
+                        visible: controlsVisible,
+                        from: _Edge.bottom,
+                        child: _PositionBarOverlay(
+                          // 端末のナビゲーションバーと、触っても何も起きない
+                          // 領域の、どちらよりも上に置く
+                          bottom: math.max(guard, insets.chrome.bottom),
+                          ground: ground,
+                          edge: edge,
+                          child: positionBar,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
           ),
-          if (controlsVisible)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: MediaQuery(
-                data: chromeMedia,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: MediaQuery(
+              data: chromeMedia,
+              child: _Reveal(
+                visible: controlsVisible,
+                from: _Edge.top,
                 child: _ControlsOverlay(controls: controls, edge: edge),
               ),
             ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// 画面の端（[_Reveal] で、中身が出てくる側）。
+enum _Edge { top, bottom }
+
+/// 出すときに画面の端の外から滑り出し、隠すときに端へ滑って消える部品。
+///
+/// 高さを少しずつ変え、中身は端と反対の側をそろえて置く。中身が端の外から
+/// 出てくるように見える。場所の取り方も一緒に変わるので、上に載っている
+/// もの（読み上げの操作）は押し上げられて動く。消えきったら、中身を外す。
+class _Reveal extends HookWidget {
+  const _Reveal({
+    required this.visible,
+    required this.from,
+    required this.child,
+  });
+
+  final bool visible;
+  final _Edge from;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // 端末でアニメーションを止めていれば、動かさずに出し入れする
+    final still = MediaQuery.disableAnimationsOf(context);
+    final controller = useAnimationController(
+      duration: ReaderFrame.revealDuration,
+      reverseDuration: ReaderFrame.concealDuration,
+      initialValue: visible ? 1 : 0,
+    );
+    useEffect(() {
+      if (still) {
+        controller.value = visible ? 1 : 0;
+      } else if (visible) {
+        unawaited(controller.forward());
+      } else {
+        unawaited(controller.reverse());
+      }
+      return null;
+    }, [visible, still]);
+    // 出るときは減速して止まり、消えるときはその逆（加速して去る）
+    final motion = useMemoized(
+      () => CurvedAnimation(parent: controller, curve: Curves.easeOutCubic),
+      [controller],
+    );
+    useEffect(() => motion.dispose, [motion]);
+    // 消えきったら、中身を外す
+    final gone = useListenableSelector(
+      controller,
+      () => controller.isDismissed,
+    );
+    if (gone && !visible) return const SizedBox.shrink();
+
+    return SizeTransition(
+      sizeFactor: motion,
+      // 中身の、端と反対の側を枠にそろえる
+      alignment: switch (from) {
+        _Edge.top => Alignment.bottomCenter,
+        _Edge.bottom => Alignment.topCenter,
+      },
+      // 消えていく間は、触っても反応させない（下の本文にも届かせない）
+      child: AbsorbPointer(
+        absorbing: !visible,
+        // 高さだけを変える。幅は、いつも画面の幅いっぱい
+        child: SizedBox(width: double.infinity, child: child),
       ),
     );
   }

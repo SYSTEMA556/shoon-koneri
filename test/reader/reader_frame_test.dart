@@ -20,6 +20,9 @@ void main() {
     bool readAloud = false,
     int bottomGuardPercent = 0,
     VoidCallback? onContentTap,
+    VoidCallback? onPositionTap,
+    // 出し入れの動きが終わるまで進めるか
+    bool settle = true,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -40,7 +43,11 @@ void main() {
               child: SizedBox.expand(key: contentKey),
             ),
           ),
-          positionBar: const SizedBox(key: positionKey, height: 48),
+          positionBar: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onPositionTap,
+            child: const SizedBox(key: positionKey, height: 48),
+          ),
           readAloudBar: readAloud
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
@@ -48,6 +55,7 @@ void main() {
         ),
       ),
     );
+    if (settle) await tester.pumpAndSettle();
   }
 
   Rect contentRect(WidgetTester tester) =>
@@ -189,6 +197,175 @@ void main() {
 
       await tester.tapAt(const Offset(200, 400));
       expect(taps, 1);
+    });
+  });
+
+  group('出し入れの動き', () {
+    // 出きったときの位置バーの場所（ナビゲーションバー 48 のすぐ上）
+    const shownBar = Rect.fromLTRB(0, 800 - 48 - 48, 400, 800 - 48);
+    const shownControlsBottom = 24 + kToolbarHeight;
+
+    // 端末のバーが出ていたときの余白を覚えさせてから、読んでいる状態にする
+    Future<void> pumpReading(
+      WidgetTester tester, {
+      bool readAloud = false,
+    }) async {
+      await pumpFrame(tester, insets: barsShown, readAloud: readAloud);
+      await pumpFrame(tester, readAloud: readAloud);
+    }
+
+    // 動きを始めてから [elapsed] だけ進める
+    Future<void> advance(WidgetTester tester, Duration elapsed) async {
+      await tester.pump();
+      await tester.pump(elapsed);
+    }
+
+    testWidgets('位置バーは、下の端の外から滑り出てくる。その間、本文は動かない', (tester) async {
+      await pumpReading(tester);
+      final reading = contentRect(tester);
+
+      await pumpFrame(tester, controlsVisible: true, settle: false);
+      // 出始めは、まだ画面の下の端の外にある
+      expect(tester.getRect(find.byKey(positionKey)).top, 800);
+
+      await advance(tester, const Duration(milliseconds: 100));
+      final rising = tester.getRect(find.byKey(positionKey));
+      expect(rising.top, lessThan(800));
+      expect(rising.top, greaterThan(shownBar.top));
+      expect(contentRect(tester), reading);
+
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(positionKey)), shownBar);
+      expect(contentRect(tester), reading);
+    });
+
+    testWidgets('位置バーは、下の端へ滑って消え、消えきったら外す', (tester) async {
+      await pumpFrame(tester, controlsVisible: true, insets: barsShown);
+      expect(tester.getRect(find.byKey(positionKey)), shownBar);
+
+      await pumpFrame(tester, insets: barsShown, settle: false);
+      await advance(tester, const Duration(milliseconds: 150));
+      final leaving = tester.getRect(find.byKey(positionKey));
+      expect(leaving.top, greaterThan(shownBar.top));
+      expect(leaving.top, lessThan(800));
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(positionKey), findsNothing);
+    });
+
+    testWidgets('操作バーは、上の端の外から滑り出てきて、上の端へ滑って消える', (tester) async {
+      await pumpReading(tester);
+
+      await pumpFrame(tester, controlsVisible: true, settle: false);
+      expect(tester.getRect(find.byType(AppBar)).bottom, 0);
+
+      await advance(tester, const Duration(milliseconds: 100));
+      final falling = tester.getRect(find.byType(AppBar)).bottom;
+      expect(falling, greaterThan(0));
+      expect(falling, lessThan(shownControlsBottom));
+
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(AppBar)).bottom, shownControlsBottom);
+
+      await pumpFrame(tester, settle: false);
+      await advance(tester, const Duration(milliseconds: 150));
+      final rising = tester.getRect(find.byType(AppBar)).bottom;
+      expect(rising, greaterThan(0));
+      expect(rising, lessThan(shownControlsBottom));
+
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsNothing);
+    });
+
+    testWidgets('消えていく途中で出し直すと、その場所から出てくる', (tester) async {
+      await pumpFrame(tester, controlsVisible: true, insets: barsShown);
+
+      await pumpFrame(tester, insets: barsShown, settle: false);
+      await advance(tester, const Duration(milliseconds: 150));
+      final leaving = tester.getRect(find.byKey(positionKey)).top;
+
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        insets: barsShown,
+        settle: false,
+      );
+      // 下の端まで戻らず、消えかけていた場所から続ける
+      expect(tester.getRect(find.byKey(positionKey)).top, leaving);
+
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(positionKey)), shownBar);
+    });
+
+    testWidgets('消えていく位置バーは、触っても反応せず、下の本文にも届かない', (tester) async {
+      var contentTaps = 0;
+      var positionTaps = 0;
+      Future<void> pump({required bool visible, bool settle = true}) =>
+          pumpFrame(
+            tester,
+            controlsVisible: visible,
+            insets: barsShown,
+            settle: settle,
+            onContentTap: () => contentTaps++,
+            onPositionTap: () => positionTaps++,
+          );
+
+      // 出ている間は、触れる
+      await pump(visible: true);
+      await tester.tapAt(shownBar.center);
+      expect(positionTaps, 1);
+
+      await pump(visible: false, settle: false);
+      await advance(tester, const Duration(milliseconds: 150));
+      final leaving = tester.getRect(find.byKey(positionKey));
+      expect(leaving.center.dy, lessThan(800));
+      await tester.tapAt(leaving.center);
+
+      expect(positionTaps, 1);
+      expect(contentTaps, 0);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('読み上げの操作は、出てくる位置バーに押し上げられる', (tester) async {
+      await pumpReading(tester, readAloud: true);
+      expect(tester.getRect(find.byKey(readAloudKey)).bottom, 800 - 8);
+
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        readAloud: true,
+        settle: false,
+      );
+      await advance(tester, const Duration(milliseconds: 100));
+      expect(
+        tester.getRect(find.byKey(readAloudKey)).bottom,
+        tester.getRect(find.byKey(positionKey)).top - 8,
+      );
+
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(readAloudKey)).bottom, shownBar.top - 8);
+    });
+
+    testWidgets('端末でアニメーションを止めていれば、動かさずに出し入れする', (tester) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await pumpFrame(tester, insets: barsShown);
+
+      await pumpFrame(
+        tester,
+        controlsVisible: true,
+        insets: barsShown,
+        settle: false,
+      );
+      expect(tester.getRect(find.byKey(positionKey)), shownBar);
+      expect(tester.getRect(find.byType(AppBar)).bottom, shownControlsBottom);
+
+      await pumpFrame(tester, insets: barsShown, settle: false);
+      expect(find.byKey(positionKey), findsNothing);
+      expect(find.byType(AppBar), findsNothing);
     });
   });
 
