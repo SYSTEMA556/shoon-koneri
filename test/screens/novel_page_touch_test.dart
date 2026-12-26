@@ -1,0 +1,202 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:mockito/mockito.dart';
+import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/bookmarks/web_pins.dart';
+import 'package:novelty/models/episode.dart';
+import 'package:novelty/models/novel_info.dart';
+import 'package:novelty/repositories/novel_repository.dart';
+import 'package:novelty/screens/novel_page.dart';
+import 'package:novelty/sites/novel_source.dart';
+import 'package:novelty/utils/settings_provider.dart';
+
+import 'novel_page_test.mocks.dart';
+
+/// 縦書き・ページ送りの設定。
+class _PagedSettings extends Settings {
+  _PagedSettings({required this.tapZones});
+
+  final bool tapZones;
+
+  @override
+  Future<AppSettings> build() async => AppSettings(
+    fontSize: 16,
+    isVertical: true,
+    themeMode: ThemeMode.system,
+    lineHeight: 1.5,
+    isIncognito: false,
+    isPageFlip: true,
+    isRubyEnabled: true,
+    tapZoneEnabled: tapZones,
+  );
+}
+
+/// Web 小説の読書画面で、指の操作が何になるかを確かめる。
+void main() {
+  const workId = 'n0001';
+  const novelInfo = NovelInfo(
+    ncode: workId,
+    title: 'テスト小説',
+    writer: 'テスト作者',
+    novelType: 1,
+    generalAllNo: 3,
+  );
+  // 何ページにもなる長さの本文と、1ページに収まる本文
+  final longContent = <NovelContentElement>[
+    PlainText(List.filled(180, '春の図書室で新しい本を読んでいた。').join()),
+  ];
+  final shortContent = <NovelContentElement>[PlainText('短い話。')];
+
+  // 画面の左端・右端・中央（ページボタンは左右 30% ずつ）
+  const leftEdge = Offset(20, 300);
+  const rightEdge = Offset(380, 300);
+  const center = Offset(200, 300);
+
+  late MockNovelRepository repository;
+
+  setUp(() {
+    repository = MockNovelRepository();
+    when(
+      repository.addToHistory(
+        source: anyNamed('source'),
+        workId: anyNamed('workId'),
+        title: anyNamed('title'),
+        writer: anyNamed('writer'),
+        lastEpisode: anyNamed('lastEpisode'),
+      ),
+    ).thenAnswer((_) async {});
+    when(repository.dispose()).thenReturn(null);
+    // しおりの保存先は使わない（読めなければ空、書けなければ状態だけ持つ）
+    WebPinsNotifier.fileOf = () async => throw StateError('テストでは保存しない');
+  });
+
+  Future<void> pumpReader(
+    WidgetTester tester, {
+    required List<NovelContentElement> content,
+    bool tapZones = true,
+  }) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          novelRepositoryProvider.overrideWithValue(repository),
+          settingsProvider.overrideWith(
+            () => _PagedSettings(tapZones: tapZones),
+          ),
+          novelInfoWithCacheProvider.overrideWith(
+            (ref, args) => Stream.value(novelInfo),
+          ),
+          episodeListProvider.overrideWith(
+            (ref, args) => Stream.value(<Episode>[]),
+          ),
+          novelContentProvider.overrideWith(
+            (
+              ref,
+              ({
+                NovelSource source,
+                String workId,
+                int episode,
+                String? revised,
+              })
+              arg,
+            ) async => content,
+          ),
+        ],
+        child: const MaterialApp(
+          home: NovelPage(
+            source: NovelSource.narou,
+            workId: workId,
+            episode: 1,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // 位置バーの「今のページ / 総ページ数」
+  Finder pageLabel(int page) => find.textContaining(RegExp('^$page / \\d+\$'));
+
+  List<WebPin> pinsOf(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.byType(NovelPage)),
+      ).read(webPinsProvider).value ??
+      const [];
+
+  group('ページボタン', () {
+    testWidgets('左端を押すと次のページ、右端を押すと前のページ', (tester) async {
+      await pumpReader(tester, content: longContent);
+      expect(pageLabel(1), findsOneWidget);
+
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+      expect(pageLabel(2), findsOneWidget);
+
+      await tester.tapAt(rightEdge);
+      await tester.pumpAndSettle();
+      expect(pageLabel(1), findsOneWidget);
+    });
+
+    testWidgets('中央を押すと操作バーが出て、ページは動かない', (tester) async {
+      await pumpReader(tester, content: longContent);
+
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(pageLabel(1), findsOneWidget);
+    });
+
+    testWidgets('無効なら、左端を押しても操作バーが出るだけ', (tester) async {
+      await pumpReader(tester, content: longContent, tapZones: false);
+
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(pageLabel(1), findsOneWidget);
+    });
+
+    testWidgets('話の最後のページで次へを押すと、次の話へ移る', (tester) async {
+      await pumpReader(tester, content: shortContent);
+
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+
+      verify(
+        repository.addToHistory(
+          source: anyNamed('source'),
+          workId: anyNamed('workId'),
+          title: anyNamed('title'),
+          writer: anyNamed('writer'),
+          lastEpisode: 2,
+        ),
+      ).called(1);
+    });
+  });
+
+  group('長押し', () {
+    testWidgets('動かさずに押し続けて離すと、しおりが挟まる', (tester) async {
+      await pumpReader(tester, content: longContent);
+      expect(pinsOf(tester), isEmpty);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.up(timeStamp: const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      final pins = pinsOf(tester);
+      expect(pins, hasLength(1));
+      expect(pins.single.episode, 1);
+      // 操作バーは出ない（タップとしては扱わない）
+      expect(find.byType(AppBar), findsNothing);
+      // しおりの知らせ（3秒で消える）を流し切る
+      await tester.pump(const Duration(seconds: 4));
+    });
+  });
+}

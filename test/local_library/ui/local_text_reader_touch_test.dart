@@ -1,0 +1,151 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/local_library/data/local_library_models.dart';
+import 'package:novelty/local_library/data/local_library_providers.dart';
+import 'package:novelty/local_library/data/local_library_store.dart';
+import 'package:novelty/local_library/ui/local_text_reader_page.dart';
+import 'package:novelty/utils/settings_provider.dart';
+
+/// 縦書き・ページ送りの設定。
+class _PagedSettings extends Settings {
+  _PagedSettings({required this.tapZones});
+
+  final bool tapZones;
+
+  @override
+  Future<AppSettings> build() async => AppSettings(
+    fontSize: 16,
+    isVertical: true,
+    themeMode: ThemeMode.system,
+    lineHeight: 1.5,
+    isIncognito: false,
+    isPageFlip: true,
+    isRubyEnabled: true,
+    tapZoneEnabled: tapZones,
+  );
+}
+
+/// ファイルに触らない保存先。
+class _MemoryStore extends LocalLibraryStore {
+  _MemoryStore() : super(Directory.systemTemp);
+
+  @override
+  Future<Map<String, ReadingPosition>> loadPositions() async => {};
+
+  @override
+  Future<void> savePositions(Map<String, ReadingPosition> positions) async {}
+}
+
+/// 手持ちの本の読書画面で、指の操作が何になるかを確かめる。
+void main() {
+  const workId = 'work-1';
+  final longContent = <NovelContentElement>[
+    PlainText(List.filled(180, '春の図書室で新しい本を読んでいた。').join()),
+  ];
+
+  // 画面の左端・右端・中央（ページボタンは左右 30% ずつ）
+  const leftEdge = Offset(20, 300);
+  const rightEdge = Offset(380, 300);
+  const center = Offset(200, 300);
+
+  Future<void> pumpReader(WidgetTester tester, {bool tapZones = true}) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(
+            () => _PagedSettings(tapZones: tapZones),
+          ),
+          localLibraryStoreProvider.overrideWith(
+            (ref) async => _MemoryStore(),
+          ),
+        ],
+        child: MaterialApp(
+          home: LocalTextReaderPage(
+            title: 'テストの本',
+            elements: longContent,
+            workId: workId,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // 位置バーの「今のページ / 総ページ数」
+  Finder pageLabel(int page) => find.textContaining(RegExp('^$page / \\d+\$'));
+
+  List<PinnedBookmark> pinsOf(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.byType(LocalTextReaderPage)),
+      ).read(readingPositionsProvider).value?[workId]?.pins ??
+      const [];
+
+  // 読書位置の保存（1秒後）と、しおりの知らせ（3秒）を流し切る
+  Future<void> drain(WidgetTester tester) =>
+      tester.pump(const Duration(seconds: 4));
+
+  group('ページボタン', () {
+    testWidgets('左端を押すと次のページ、右端を押すと前のページ', (tester) async {
+      await pumpReader(tester);
+      expect(pageLabel(1), findsOneWidget);
+
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+      expect(pageLabel(2), findsOneWidget);
+
+      await tester.tapAt(rightEdge);
+      await tester.pumpAndSettle();
+      expect(pageLabel(1), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('中央を押すと操作バーが出て、ページは動かない', (tester) async {
+      await pumpReader(tester);
+      expect(find.byType(AppBar), findsNothing);
+
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(pageLabel(1), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('無効なら、左端を押しても操作バーが出るだけ', (tester) async {
+      await pumpReader(tester, tapZones: false);
+
+      await tester.tapAt(leftEdge);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(pageLabel(1), findsOneWidget);
+      await drain(tester);
+    });
+  });
+
+  group('長押し', () {
+    testWidgets('動かさずに押し続けて離すと、しおりが挟まる', (tester) async {
+      await pumpReader(tester);
+      expect(pinsOf(tester), isEmpty);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.up(timeStamp: const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(pinsOf(tester), hasLength(1));
+      // 操作バーは出ない（タップとしては扱わない）
+      expect(find.byType(AppBar), findsNothing);
+      await drain(tester);
+    });
+  });
+}
