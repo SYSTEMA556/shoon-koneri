@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
 import 'package:tategaki/src/element/tategaki_element.dart';
 import 'package:tategaki/src/highlight.dart';
+import 'package:tategaki/src/layout/column.dart';
+import 'package:tategaki/src/layout/column_strip.dart';
 import 'package:tategaki/src/layout/tategaki_column_engine.dart';
 import 'package:tategaki/src/layout/tategaki_layout.dart';
 import 'package:tategaki/src/painting/tategaki_column_painter.dart';
@@ -109,12 +112,14 @@ class _TategakiTextState extends State<TategakiText> {
     if (direction > 0) {
       _extendColumns(_currentEngine, notify: true);
     }
-    final step = position.viewportDimension * 0.9;
-    final target = (position.pixels + step * direction).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
+    final target = ColumnStrip.pageTarget(
+      pixels: position.pixels,
+      viewport: position.viewportDimension,
+      min: position.minScrollExtent,
+      max: position.maxScrollExtent,
+      direction: direction,
     );
-    if ((target - position.pixels).abs() < 1) return false;
+    if (target == null) return false;
     unawaited(
       _scrollController.animateTo(
         target,
@@ -134,18 +139,16 @@ class _TategakiTextState extends State<TategakiText> {
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     final local = box.globalToLocal(globalPosition);
     final position = _scrollController.position;
-    // 読み始めの端からの距離（縦書きは右から並べるが、左から並べる向きにも
-    // 合わせる）
-    final fromStart = position.axisDirection == AxisDirection.left
-        ? box.size.width - local.dx
-        : local.dx;
     final engine = _currentEngine;
-    final index = TategakiLayout.columnIndexAt(
-      position.pixels + fromStart,
-      Iterable.generate(
-        engine.computedColumnCount,
-        (i) => engine.columnAt(i).width,
-      ),
+    // 横の場所から列を、縦の場所からその列の中の文字を決める
+    final index = ColumnStrip.indexAt(
+      position.pixels +
+          ColumnStrip.distanceFromReadingStart(
+            dx: local.dx,
+            extent: box.size.width,
+            direction: position.axisDirection,
+          ),
+      _widthsOf(engine),
     );
     return index == null ? null : engine.columnAt(index).elementAt(local.dy);
   }
@@ -154,19 +157,11 @@ class _TategakiTextState extends State<TategakiText> {
   void _reportVisibleElement() {
     final callback = widget.onVisibleElementChanged;
     if (callback == null || !_scrollController.hasClients) return;
-    final engine = _currentEngine;
-    final pixels = _scrollController.position.pixels;
-    var start = 0.0;
-    for (var i = 0; i < engine.computedColumnCount; i++) {
-      final column = engine.columnAt(i);
-      final end = start + column.width + TategakiLayout.columnSpacing;
-      final first = column.firstElementIndex;
-      if (end > pixels && first != null) {
-        callback(first);
-        return;
-      }
-      start = end;
-    }
+    final first = ColumnStrip.firstVisibleElement(
+      _scrollController.position.pixels,
+      _columnsOf(_currentEngine),
+    );
+    if (first != null) callback(first);
   }
 
   @override
@@ -214,48 +209,49 @@ class _TategakiTextState extends State<TategakiText> {
     if (columnIndex == null) {
       return;
     }
-    // その列の開始位置（列幅と列間の合計）
-    var start = 0.0;
-    for (var i = 0; i < columnIndex; i++) {
-      start += engine.columnAt(i).width + TategakiLayout.columnSpacing;
-    }
-    final columnWidth = engine.columnAt(columnIndex).width;
-
     // ListView が列を表示できるよう、計算済みの列数を増やしておく
     if (engine.computedColumnCount != _computedCount) {
       setState(() => _computedCount = engine.computedColumnCount);
     }
 
     final position = _scrollController.position;
-    final visibleStart = position.pixels;
-    final visibleEnd = visibleStart + position.viewportDimension;
-    if (!jump && start >= visibleStart && start + columnWidth <= visibleEnd) {
-      return; // すでに見えている
-    }
-    // 読み進める方向に余裕を持たせ、画面の手前寄りに置く
-    final target = jump
-        ? start
-        : (start - position.viewportDimension * 0.1).clamp(
-            0.0,
-            double.infinity,
-          );
+    final target = ColumnStrip.revealTarget(
+      start: ColumnStrip.startOf(columnIndex, _widthsOf(engine)),
+      width: engine.columnAt(columnIndex).width,
+      pixels: position.pixels,
+      viewport: position.viewportDimension,
+      jump: jump,
+    );
+    if (target == null) return; // すでに見えている
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      final max = _scrollController.position.maxScrollExtent;
+      // 列を足したぶんの動ける範囲は、描画のあとで決まる。ここで端に収める
+      final capped = math.min(
+        target,
+        _scrollController.position.maxScrollExtent,
+      );
       if (jump) {
-        _scrollController.jumpTo(target > max ? max : target);
+        _scrollController.jumpTo(capped);
         _reportVisibleElement();
         return;
       }
       unawaited(
         _scrollController.animateTo(
-          target > max ? max : target,
+          capped,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         ),
       );
     });
   }
+
+  /// 計算済みの列（読み始めの側から順）
+  static Iterable<TategakiColumn> _columnsOf(TategakiColumnEngine engine) =>
+      Iterable.generate(engine.computedColumnCount, engine.columnAt);
+
+  /// 計算済みの列の幅（読み始めの側から順）
+  static Iterable<double> _widthsOf(TategakiColumnEngine engine) =>
+      _columnsOf(engine).map((column) => column.width);
 
   /// 現在の入力に対応する列エンジンを返す
   TategakiColumnEngine get _currentEngine {

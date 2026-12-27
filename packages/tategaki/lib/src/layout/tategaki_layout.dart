@@ -53,23 +53,6 @@ class TategakiLayout {
     return index < 0 ? null : columns[index].elementAt(point.dy);
   }
 
-  /// 読み始めの端から [distance] の所にある列の番号
-  ///
-  /// [widths] は、読み始めの側から順に並べた列の幅（列を必要なぶんだけ
-  /// 計算している表示でも使えるよう、要るところまでしか読まない）。
-  /// 読み始めの端より手前と、最後の列より先は null。
-  static int? columnIndexAt(double distance, Iterable<double> widths) {
-    if (distance < 0) return null;
-    var end = 0.0;
-    var index = 0;
-    for (final width in widths) {
-      end += width + columnSpacing;
-      if (distance < end) return index;
-      index++;
-    }
-    return null;
-  }
-
   /// 列リストの合計幅を計算する
   ///
   /// N列の場合、totalWidth = Σ(column.width) + columnSpacing × (N-1)

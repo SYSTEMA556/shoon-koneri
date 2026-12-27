@@ -65,36 +65,6 @@ void main() {
     });
   });
 
-  group('TategakiLayout.columnIndexAt（読み始めの端からの距離にある列）', () {
-    const widths = [20.0, 30.0, 20.0];
-
-    test('距離を含む列の番号を返す', () {
-      expect(TategakiLayout.columnIndexAt(0, widths), 0);
-      expect(TategakiLayout.columnIndexAt(19.9, widths), 0);
-      expect(TategakiLayout.columnIndexAt(20, widths), 1);
-      expect(TategakiLayout.columnIndexAt(49.9, widths), 1);
-      expect(TategakiLayout.columnIndexAt(50, widths), 2);
-      expect(TategakiLayout.columnIndexAt(69.9, widths), 2);
-    });
-
-    test('読み始めの端より手前と、最後の列より先は、列が無い', () {
-      expect(TategakiLayout.columnIndexAt(-0.1, widths), isNull);
-      expect(TategakiLayout.columnIndexAt(70, widths), isNull);
-      expect(TategakiLayout.columnIndexAt(5, const []), isNull);
-    });
-
-    test('列の幅は、要るぶんだけ読む（先の列まで計算させない）', () {
-      var read = 0;
-      final lazy = Iterable<double>.generate(1000, (_) {
-        read++;
-        return 20;
-      });
-
-      expect(TategakiLayout.columnIndexAt(45, lazy), 2);
-      expect(read, 3);
-    });
-  });
-
   group('TategakiLayout.columnLefts（ページの中の、列の左端）', () {
     test('中身がページより狭ければ、中央に寄せて右から並べる', () {
       final metrics = TategakiMetrics(
