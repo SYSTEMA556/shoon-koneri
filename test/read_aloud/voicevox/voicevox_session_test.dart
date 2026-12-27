@@ -6,17 +6,20 @@ import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_native.dart';
 
+/// VOICEVOX の部品の代わり。声は作らず、決めたファイル名を返す。
+///
+/// 初めの1回の声は [pending] を完了させるまで出来上がらない（作っている途中を
+/// 試すため）。2回目からはすぐ 'new.wav' を返す。
 class _Native implements VoicevoxNative {
   final started = Completer<void>();
   final pending = Completer<String?>();
   final played = <String>[];
-  bool success = true;
 
-  /// 初めに失敗させる再生の回数。
-  int failures = 0;
+  /// 鳴らそうとすると失敗するファイル（壊れた声の代わり）。
+  Set<String> unplayable = const {};
 
-  /// 作り直しを頼まれた回数。
-  int fresh = 0;
+  /// 取っておいた声を使わずに作り直すよう頼まれた文。
+  final remade = <String>[];
 
   /// 部品が入っていることにする。
   bool available = true;
@@ -25,7 +28,9 @@ class _Native implements VoicevoxNative {
   Future<Object?> call(String method, [Map<String, Object?>? arguments]) async {
     if (method == 'status') return {'available': available};
     if (method == 'synthesize') {
-      if (arguments?['fresh'] == true) fresh++;
+      if (arguments!['fresh'] == true) {
+        remade.add(arguments['text']! as String);
+      }
       if (!started.isCompleted) {
         started.complete();
         return pending.future;
@@ -33,19 +38,19 @@ class _Native implements VoicevoxNative {
       return 'new.wav';
     }
     if (method == 'play') {
-      played.add(arguments!['path']! as String);
-      if (failures > 0) {
-        failures--;
-        return false;
-      }
-      return success;
+      final path = arguments!['path']! as String;
+      played.add(path);
+      return !unplayable.contains(path);
     }
     return null;
   }
 }
 
+/// 読んだ文を控えるだけのエンジン。
 class _Speaker implements SpeechEngine {
   final spoken = <String>[];
+
+  /// 読もうとすると失敗する文。
   Set<String> failing = const {};
 
   @override
@@ -103,9 +108,15 @@ void main() {
 
   test('再生失敗を完了として扱わない', () async {
     await engine.apply(prosody);
-    native.success = false;
-    native.pending.complete('error.wav');
-    await expectLater(engine.speak('失敗。'), throwsStateError);
+    native
+      ..unplayable = {'error.wav', 'new.wav'}
+      ..pending.complete('error.wav');
+    await expectLater(
+      engine.speak('失敗。'),
+      throwsA(isA<VoicevoxFailure>()),
+    );
+    // やり直しは一度だけ
+    expect(native.played, ['error.wav', 'new.wav']);
   });
 
   test('停止していないのに合成結果が消えたら同じ文を再試行する', () async {
@@ -118,11 +129,11 @@ void main() {
   test('一時的に鳴らせなくても、声を作り直して同じ文を読む', () async {
     await engine.apply(prosody);
     native
-      ..failures = 1
+      ..unplayable = {'old.wav'}
       ..pending.complete('old.wav');
     await engine.speak('やり直し。');
     expect(native.played, ['old.wav', 'new.wav']);
-    expect(native.fresh, 1);
+    expect(native.remade, ['やり直し。']);
     expect(VoicevoxEngine.lastError.value, isNull);
     expect(VoicevoxEngine.lastFailure.value?.reason, contains('再生'));
   });
@@ -130,7 +141,7 @@ void main() {
   test('やり直しを待つ間に止めたら、もう鳴らさない', () async {
     await engine.apply(prosody);
     native
-      ..failures = 1
+      ..unplayable = {'old.wav'}
       ..pending.complete('old.wav');
     final speaking = engine.speak('止める。');
     await Future<void>.delayed(const Duration(milliseconds: 50));

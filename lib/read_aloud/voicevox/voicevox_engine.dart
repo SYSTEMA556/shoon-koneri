@@ -84,6 +84,16 @@ class VoicevoxRequest {
   /// 音量（1.0 が標準）。
   final double volume;
 
+  /// 読み方はそのままで、読む文だけを替えたもの。
+  VoicevoxRequest withText(String text) => VoicevoxRequest(
+    text: text,
+    styleId: styleId,
+    speed: speed,
+    pitch: pitch,
+    intonation: intonation,
+    volume: volume,
+  );
+
   /// プラットフォームへ渡す形。
   Map<String, Object> toMap() => {
     'text': text,
@@ -313,7 +323,7 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
       lastError.value = null;
     } on Object catch (e) {
       if (identical(_prepared, future)) _prepared = null;
-      _noteFailure(e);
+      _noteFailure(describeVoicevoxError(e));
       rethrow;
     }
   }
@@ -470,71 +480,115 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
 
   @override
   Future<void> speak(String text) async {
+    // 準備を待つ間に止められたことも分かるよう、始めに控えておく
     final generation = _generation;
     final base = _next;
     if (base == null) return;
     await ensurePrepared();
-    VoicevoxRequest requestOf(String chunk) => VoicevoxRequest(
-      text: chunk,
-      styleId: base.styleId,
-      speed: base.speed,
-      pitch: base.pitch,
-      intonation: base.intonation,
-      volume: base.volume,
-    );
-    // VOICEVOX は英語を読めないので、英単語はカタカナにしてから渡す
-    final spoken = await VoicevoxBridge.readEnglish(text);
-    if (generation != _generation) return;
-    // 長い文は切れ目で分け、一切れずつ作って鳴らす（次の一切れは鳴らしている間に作る）
-    final chunks = splitForVoicevox(spoken);
-    for (var i = 0; i < chunks.length; i++) {
-      final request = requestOf(chunks[i]);
-      for (var attempt = 1; ; attempt++) {
-        try {
-          // やり直すときは、取っておいた声が壊れている場合に備えて作り直す
-          final pending = VoicevoxBridge.synthesize(
-            request,
-            fresh: attempt > 1,
-          );
-          final dispatched = _dispatched;
-          if (dispatched != null && !dispatched.isCompleted) {
-            dispatched.complete();
-          }
-          if (attempt == 1 && i + 1 < chunks.length) {
-            unawaited(
-              VoicevoxBridge.prefetch(requestOf(chunks[i + 1])).catchError(
-                (Object e) => debugPrint('VOICEVOX の先読みに失敗しました: $e'),
-              ),
-            );
-          }
-          var path = await pending;
-          if (generation != _generation) return;
-          path ??= await VoicevoxBridge.synthesize(request);
-          if (generation != _generation) return;
-          if (path == null) throw StateError('音声を取得できませんでした');
-          final completed = await VoicevoxBridge.play(path);
-          if (generation != _generation) return;
-          if (!completed) throw StateError('音声を最後まで再生できませんでした');
-          break;
-        } on Object catch (e) {
-          if (generation != _generation) return;
-          _noteFailure(e);
-          if (attempt >= _maxAttempts) rethrow;
-          // 音の出口の切り替えなど、一時的な失敗なら少し待てば直る
-          await Future<void>.delayed(_retryDelay);
-          if (generation != _generation) return;
-        }
-      }
+    try {
+      await _readSentence(generation, base, text);
+      lastError.value = null;
+    } on _Interrupted {
+      // 止められた・次の文へ移った。失敗ではない
     }
-    lastError.value = null;
   }
 
-  // 1切れを試す回数と、やり直すまでの間
-  static const _maxAttempts = 2;
+  // 1文を読む。長い文は切れ目で分け、鳴らしている間に次の一切れを作っておく
+  Future<void> _readSentence(
+    int generation,
+    VoicevoxRequest base,
+    String text,
+  ) async {
+    // VOICEVOX は英語を読めないので、英単語はカタカナにしてから渡す
+    final spoken = await _ask(generation, VoicevoxBridge.readEnglish(text));
+    final requests = [
+      for (final chunk in splitForVoicevox(spoken)) base.withText(chunk),
+    ];
+    for (final (index, request) in requests.indexed) {
+      await _readChunk(
+        generation,
+        request,
+        next: requests.elementAtOrNull(index + 1),
+      );
+    }
+  }
+
+  // 一切れを読む。失敗したら、声を作り直して一度だけやり直す
+  Future<void> _readChunk(
+    int generation,
+    VoicevoxRequest request, {
+    VoicevoxRequest? next,
+  }) async {
+    try {
+      return await _makeAndPlay(generation, request, next: next);
+    } on VoicevoxFailure catch (failure) {
+      _noteFailure(failure.reason);
+    }
+    // 音の出口の切り替えなど、一時的な失敗なら少し待てば直る
+    await _ask(generation, Future<void>.delayed(_retryDelay));
+    try {
+      // 取っておいた声が壊れている場合に備えて、作り直す
+      await _makeAndPlay(generation, request, fresh: true);
+    } on VoicevoxFailure catch (failure) {
+      _noteFailure(failure.reason);
+      rethrow;
+    }
+  }
+
+  // 声を作って鳴らす。[next] があれば、待っている間に作っておく
+  Future<void> _makeAndPlay(
+    int generation,
+    VoicevoxRequest request, {
+    bool fresh = false,
+    VoicevoxRequest? next,
+  }) async {
+    final making = VoicevoxBridge.synthesize(request, fresh: fresh);
+    _markDispatched();
+    if (next != null) _prefetchQuietly(next);
+    final path =
+        await _ask(generation, making) ??
+        // 止めていないのに取り消されたら、もう一度頼む
+        await _ask(generation, VoicevoxBridge.synthesize(request));
+    if (path == null) throw const VoicevoxFailure('音声を取得できませんでした');
+    final completed = await _ask(generation, VoicevoxBridge.play(path));
+    if (!completed) throw const VoicevoxFailure('音声を最後まで再生できませんでした');
+  }
+
+  // VOICEVOX への頼みごと [work] を待つ。
+  //
+  // 待つ間に止められたら [_Interrupted]、頼みごとが失敗したら [VoicevoxFailure]
+  // を投げる。どちらの確かめもここだけで行い、呼ぶ側は順番だけを書く。
+  Future<T> _ask<T>(int generation, Future<T> work) async {
+    final T answer;
+    try {
+      answer = await work;
+    } on Object catch (e, stackTrace) {
+      if (generation != _generation) throw const _Interrupted();
+      Error.throwWithStackTrace(
+        VoicevoxFailure(describeVoicevoxError(e)),
+        stackTrace,
+      );
+    }
+    if (generation != _generation) throw const _Interrupted();
+    return answer;
+  }
+
+  void _markDispatched() {
+    final dispatched = _dispatched;
+    if (dispatched != null && !dispatched.isCompleted) dispatched.complete();
+  }
+
+  // 先に作っておく。失敗しても、読む番が来たときに作るので困らない
+  void _prefetchQuietly(VoicevoxRequest request) => unawaited(
+    VoicevoxBridge.prefetch(request).catchError(
+      (Object e) => debugPrint('VOICEVOX の先読みに失敗しました: $e'),
+    ),
+  );
+
+  // やり直すまでの間
   static const _retryDelay = Duration(milliseconds: 300);
 
-  static void _noteFailure(Object error) {
-    final reason = describeVoicevoxError(error);
+  static void _noteFailure(String reason) {
     lastError.value = reason;
     lastFailure.value = (at: DateTime.now(), reason: reason);
   }
@@ -561,6 +615,25 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
 
   @override
   Future<void> dispose() => stop();
+}
+
+/// VOICEVOX で声を作れなかった・鳴らせなかった。
+@immutable
+class VoicevoxFailure implements Exception {
+  /// コンストラクタ。
+  const VoicevoxFailure(this.reason);
+
+  /// 画面に出す理由。
+  final String reason;
+
+  @override
+  String toString() => reason;
+}
+
+/// 読んでいる途中で止められた（失敗ではない）。
+@immutable
+class _Interrupted implements Exception {
+  const _Interrupted();
 }
 
 /// 声の設定に応じて、端末の音声合成と VOICEVOX を切り替えるエンジン。
