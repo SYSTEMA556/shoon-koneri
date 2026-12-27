@@ -288,4 +288,29 @@ void main() {
       expect(step(navigation, -1), isFalse);
     });
   });
+
+  group('ReaderNavigation.progress（横書きの進み具合）', () {
+    testWidgets('動ける範囲（0〜900）の中での割合になる', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 500);
+      addTearDown(tester.view.reset);
+      final navigation = ReaderNavigation();
+      addTearDown(navigation.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SingleChildScrollView(
+            controller: navigation.horizontalController,
+            child: const SizedBox(height: 1400, width: 400),
+          ),
+        ),
+      );
+
+      navigation.horizontalController.jumpTo(225);
+      expect(navigation.progress.value, 0.25);
+
+      navigation.horizontalController.jumpTo(900);
+      expect(navigation.progress.value, 1);
+    });
+  });
 }
