@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:novelty/reader/body_geometry.dart';
 import 'package:novelty/reader/page_turn.dart';
 import 'package:novelty/reader/reader_text_locator.dart';
 import 'package:tategaki/tategaki.dart';
@@ -112,8 +113,13 @@ class ReaderNavigation {
   void _onHorizontalScroll() {
     if (!horizontalController.hasClients) return;
     final position = horizontalController.position;
-    final max = position.maxScrollExtent;
-    progress.value = max <= 0 ? 1 : (position.pixels / max).clamp(0, 1);
+    // 動ける範囲が無い（1画面に収まる）本文は、読み終わりとして扱う
+    progress.value =
+        scrollFraction(
+          pixels: position.pixels,
+          max: position.maxScrollExtent,
+        ) ??
+        1;
   }
 
   /// 縦書きスクロールで、画面の読み始め側の要素が変わったときに呼ぶ。

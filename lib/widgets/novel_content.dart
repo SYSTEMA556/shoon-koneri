@@ -1,9 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_geometry.dart';
 import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/line_length.dart';
 import 'package:novelty/reader/reader_frame.dart';
@@ -193,11 +192,11 @@ class NovelContentBody extends HookWidget {
         return null;
       }
       final position = nav.horizontalController.position;
-      if (position.maxScrollExtent <= 0) return null;
-      final fraction = (position.pixels / position.maxScrollExtent).clamp(
-        0.0,
-        1.0,
+      final fraction = scrollFraction(
+        pixels: position.pixels,
+        max: position.maxScrollExtent,
       );
+      if (fraction == null) return null;
       var cancelled = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!cancelled && context.mounted) {
@@ -237,19 +236,16 @@ class NovelContentBody extends HookWidget {
               height: settingsData.lineHeight,
             );
 
-            // システムジェスチャーエリアを考慮したパディング計算
-            // SafeAreaが既にpaddingを適用し、その上にsystemGestureInsetsを追加
-            // デスクトップ環境ではsystemGestureInsetsが0なので、最低16pxを確保
+            // まわりの余白は、端末の操作の領域（戻る・ホーム）を避けて決める
+            // （計算は body_geometry.dart。デスクトップでは領域が 0 なので、
+            // 最低限の余白だけになる）
             final systemGestureInsets = MediaQuery.of(
               context,
             ).systemGestureInsets;
 
             // 縦書きモード用（横スクロール）: 左右端のバックジェスチャー領域を確保
-            final verticalModePadding = EdgeInsets.only(
-              left: math.max(16, systemGestureInsets.left),
-              right: math.max(16, systemGestureInsets.right),
-              top: 16,
-              bottom: 16,
+            final verticalModePadding = verticalBodyPadding(
+              systemGestureInsets,
             );
 
             // 1行の長さの上限（設定で制限している場合のみ）
@@ -260,10 +256,8 @@ class NovelContentBody extends HookWidget {
 
             // 横書きモード用（縦スクロール）: 下端のホームジェスチャー領域を確保
             // 上の余白は、スクロールする中身の先頭に入れる（下の Column）
-            final horizontalModePadding = EdgeInsets.only(
-              left: 16,
-              right: 16,
-              bottom: math.max(16, systemGestureInsets.bottom),
+            final horizontalModePadding = horizontalBodyPadding(
+              systemGestureInsets,
             );
 
             if (settingsData.isVertical) {
@@ -272,13 +266,6 @@ class NovelContentBody extends HookWidget {
               if (settingsData.isPageFlip) {
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    // 列の高さを上限までに抑え、余りは下の余白にする
-                    // （ページ全体はめくり操作を受け付けたままにするため、
-                    // 領域は縮めずに余白で調整する）
-                    final available =
-                        constraints.maxHeight - verticalModePadding.vertical;
-                    final extra =
-                        available - clampLineExtent(available, lineLimit);
                     return DefaultTextStyle(
                       style: textStyle,
                       child: TategakiTextPaged(
@@ -294,8 +281,13 @@ class NovelContentBody extends HookWidget {
                         controller: nav.pageController,
                         onPageCountChanged: (count) =>
                             nav.pageCount.value = count,
-                        padding: verticalModePadding.copyWith(
-                          bottom: verticalModePadding.bottom + extra,
+                        // 列の高さを上限までに抑え、余りは下の余白にする
+                        // （ページ全体はめくり操作を受け付けたままにするため、
+                        // 領域は縮めずに余白で調整する）
+                        padding: pagedBodyPadding(
+                          verticalModePadding,
+                          viewHeight: constraints.maxHeight,
+                          lineLimit: lineLimit,
                         ),
                       ),
                     );

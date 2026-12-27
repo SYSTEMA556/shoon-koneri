@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_geometry.dart';
 import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/horizontal_body.dart';
 import 'package:novelty/reader/reader_text_locator.dart';
@@ -141,16 +142,16 @@ class NovelContentView extends HookWidget {
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return;
 
-    // 目印を画面の上端に置くときのスクロール位置
-    final top = viewport.getOffsetToReveal(box, 0).offset;
-    final visibleStart = position.pixels;
-    final visibleEnd = visibleStart + position.viewportDimension * 0.85;
-    if (top >= visibleStart && top <= visibleEnd) return;
-
-    final target = (top - position.viewportDimension * 0.2).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
+    // 行き先は body_geometry.dart が決める（見えていれば、動かさない）
+    final target = anchorRevealTarget(
+      // 目印を画面の上端に置くときのスクロール位置
+      top: viewport.getOffsetToReveal(box, 0).offset,
+      pixels: position.pixels,
+      viewport: position.viewportDimension,
+      min: position.minScrollExtent,
+      max: position.maxScrollExtent,
     );
+    if (target == null) return;
     unawaited(
       position.animateTo(
         target,
