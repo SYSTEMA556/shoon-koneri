@@ -406,19 +406,20 @@ _PlaySoundDart _playSound() => DynamicLibrary.open(
   _PlaySoundDart
 >('PlaySoundW');
 
-// 鳴り終わるまで戻らない（別の isolate で呼ぶ）。止められたら false
+// 鳴り終わるまで戻らない（別の isolate で呼ぶ）。鳴らせなければ false。
+//
+// 止められたときも PlaySound は成功を返すが、それは _play の _playToken で
+// 見分ける。鳴った長さでは見分けない（音の出口によっては、鳴り終わる少し前に
+// 戻ることがあり、最後まで鳴ったのに失敗と数えて端末の声に替わってしまう）。
 bool _playWavSync(String path) {
   final name = path.toNativeUtf16();
   try {
-    final watch = Stopwatch()..start();
     final ok = _playSound()(
       name,
       nullptr,
       _sndSync | _sndNoDefault | _sndFilename,
     );
-    // 止められたときも PlaySound は成功を返すので、鳴った長さで見分ける
-    final expected = _wavMilliseconds(path);
-    return ok != 0 && watch.elapsedMilliseconds + 200 >= expected;
+    return ok != 0;
   } finally {
     calloc.free(name);
   }
@@ -430,12 +431,6 @@ void _stopWav() {
   } on Object {
     // Windows 以外では何もしない
   }
-}
-
-// 24kHz・16bit・モノラルの WAV（先頭 44 バイトはヘッダー）
-int _wavMilliseconds(String path) {
-  final bytes = File(path).lengthSync();
-  return ((bytes - 44).clamp(0, 1 << 31)) ~/ 48;
 }
 
 // ---- kanalizer（kanalizer_jni.dll の C の入口）----
