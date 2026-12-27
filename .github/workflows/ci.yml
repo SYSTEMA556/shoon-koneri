@@ -45,11 +45,9 @@ jobs:
       - name: Test (local text parser)
         run: flutter test test/text/plain_text_novel_parser_test.dart
 
-      # フォーク用: 履歴画面にタブを足して見た目が意図的に変わったため、
-      # その画面の基準画像（ゴールデン）を撮り直してから検査する
-      - name: Update goldens changed by fork UI
-        run: flutter test --update-goldens test/screens/history_page_visual_test.dart
-
+      # 履歴画面の見本（test/screens/history_page_grouped.png）は、この CI と同じ
+      # ubuntu-latest・Flutter 3.44.8 で作ったもの。ここでは撮り直さずに比べる。
+      # 見た目をわざと変えたときは、同じ環境で作り直してから入れる（#31）
       - name: Test (root)
         run: flutter test
 
