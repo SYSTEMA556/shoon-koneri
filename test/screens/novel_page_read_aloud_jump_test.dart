@@ -190,7 +190,7 @@ void main() {
     for (final view in tester.widgetList<NovelContentView>(
       find.byType(NovelContentView, skipOffstage: false),
     ))
-      view.highlightStart,
+      view.highlight?.range.start,
   ];
 
   // 端末の機能の呼び出しの返事（テストの時計では進まず、実時間で返る）と、
@@ -277,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
     // 読み上げている話は画面の外へ出て、色の付いた文は見えていない
     expect(
-      tester.widget<NovelContentView>(visibleText()).highlightStart,
+      tester.widget<NovelContentView>(visibleText()).highlight?.range.start,
       isNull,
     );
     expect(tester.getRect(visibleText()), readingBefore);
@@ -287,7 +287,7 @@ void main() {
     // 見ている話の、たたいた文に色が付き、そこから読んでいる
     expect(spoken.last, sentences[6]);
     expect(
-      tester.widget<NovelContentView>(visibleText()).highlightStart,
+      tester.widget<NovelContentView>(visibleText()).highlight?.range.start,
       54,
     );
     expect(highlights(tester).whereType<int>(), [54]);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/reader_navigation.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
@@ -42,8 +43,7 @@ void main() {
     WidgetTester tester,
     AppSettings settings, {
     EdgeInsets gestures = EdgeInsets.zero,
-    int? highlightStart,
-    int? highlightEnd,
+    BodyRange? highlight,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -65,8 +65,7 @@ void main() {
                 content: AsyncData(content),
                 settings: AsyncData(settings),
                 navigation: navigation,
-                highlightStart: highlightStart,
-                highlightEnd: highlightEnd,
+                highlight: highlight,
               ),
             ),
           ),
@@ -107,8 +106,7 @@ void main() {
       await pumpBody(
         tester,
         verticalScroll,
-        highlightStart: 3,
-        highlightEnd: 8,
+        highlight: const BodyRange(3, 8),
       );
 
       final highlight = tester
@@ -165,8 +163,7 @@ void main() {
       await pumpBody(
         tester,
         verticalPaged,
-        highlightStart: 0,
-        highlightEnd: 5,
+        highlight: const BodyRange(0, 5),
       );
 
       expect(paged(tester).highlight?.start, 0);
@@ -205,18 +202,23 @@ void main() {
     });
 
     testWidgets('色を付ける範囲を、そのまま本文に渡す', (tester) async {
-      await pumpBody(tester, horizontal, highlightStart: 3, highlightEnd: 8);
+      await pumpBody(
+        tester,
+        horizontal,
+        highlight: const BodyRange(3, 8),
+      );
 
       final view = tester.widget<NovelContentView>(
         find.byType(NovelContentView),
       );
-      expect(view.highlightStart, 3);
-      expect(view.highlightEnd, 8);
       expect(
-        view.highlightColor,
-        Theme.of(
-          tester.element(find.byType(NovelContentView)),
-        ).colorScheme.primaryContainer.withValues(alpha: 0.6),
+        view.highlight,
+        BodyHighlight(
+          const BodyRange(3, 8),
+          Theme.of(
+            tester.element(find.byType(NovelContentView)),
+          ).colorScheme.primaryContainer.withValues(alpha: 0.6),
+        ),
       );
     });
   });

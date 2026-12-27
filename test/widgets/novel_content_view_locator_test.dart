@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/reader_text_locator.dart';
 import 'package:novelty/widgets/novel_content_view.dart';
 import 'package:novelty/widgets/ruby_text_widget.dart';
@@ -19,9 +20,12 @@ void main() {
       elements,
       style,
       isRubyEnabled: isRubyEnabled,
-      highlightStart: highlightStart,
-      highlightEnd: highlightEnd,
-      highlightColor: highlightStart == null ? null : Colors.yellow,
+      highlight: highlightStart == null || highlightEnd == null
+          ? null
+          : BodyHighlight(
+              BodyRange(highlightStart, highlightEnd),
+              Colors.yellow,
+            ),
       anchorKey: highlightStart == null ? null : GlobalKey(),
     ).offsets;
 
@@ -170,11 +174,12 @@ void main() {
                     child: NovelContentView(
                       elements: elements,
                       isRubyEnabled: isRubyEnabled,
-                      highlightStart: highlightStart,
-                      highlightEnd: highlightEnd,
-                      highlightColor: highlightStart == null
+                      highlight: highlightStart == null || highlightEnd == null
                           ? null
-                          : Colors.yellow,
+                          : BodyHighlight(
+                              BodyRange(highlightStart, highlightEnd),
+                              Colors.yellow,
+                            ),
                       locator: locator,
                     ),
                   ),

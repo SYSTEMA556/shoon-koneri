@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/widgets/novel_content_view.dart';
 
 /// 横書きで、色を付けた文（読み上げ中の文）が画面の外に出たら、見える所へ
@@ -36,9 +37,12 @@ void main() {
               child: NovelContentView(
                 elements: content,
                 isRubyEnabled: false,
-                highlightStart: line == null ? null : line * 7,
-                highlightEnd: line == null ? null : line * 7 + 6,
-                highlightColor: Colors.yellow,
+                highlight: line == null
+                    ? null
+                    : BodyHighlight(
+                        BodyRange(line * 7, line * 7 + 6),
+                        Colors.yellow,
+                      ),
               ),
             ),
           ),

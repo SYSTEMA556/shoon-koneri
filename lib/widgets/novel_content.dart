@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/line_length.dart';
 import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
@@ -28,8 +29,7 @@ class NovelContent extends HookConsumerWidget {
     this.revised,
     this.heading,
     this.navigation,
-    this.highlightStart,
-    this.highlightEnd,
+    this.highlight,
     super.key,
   });
 
@@ -51,11 +51,8 @@ class NovelContent extends HookConsumerWidget {
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）。
   final ReaderNavigation? navigation;
 
-  /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）。
-  final int? highlightStart;
-
-  /// 背景色を付ける範囲の終了（本文位置、含まない）。
-  final int? highlightEnd;
+  /// 背景色を付ける範囲（読み上げ中の文など。無ければ null）。
+  final BodyRange? highlight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,8 +76,7 @@ class NovelContent extends HookConsumerWidget {
       content: contentAsync,
       heading: heading,
       navigation: navigation,
-      highlightStart: highlightStart,
-      highlightEnd: highlightEnd,
+      highlight: highlight,
     );
   }
 }
@@ -98,8 +94,7 @@ class NovelContentBody extends HookWidget {
     required this.content,
     this.source,
     this.heading,
-    this.highlightStart,
-    this.highlightEnd,
+    this.highlight,
     this.navigation,
     super.key,
   });
@@ -129,11 +124,8 @@ class NovelContentBody extends HookWidget {
   /// 一緒に流れていく。
   final String? heading;
 
-  /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）
-  final int? highlightStart;
-
-  /// 背景色を付ける範囲の終了（本文位置、含まない）
-  final int? highlightEnd;
+  /// 背景色を付ける範囲（読み上げ中の文など。無ければ null）
+  final BodyRange? highlight;
 
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）
   final ReaderNavigation? navigation;
@@ -221,14 +213,14 @@ class NovelContentBody extends HookWidget {
     final highlightColor = Theme.of(
       context,
     ).colorScheme.primaryContainer.withValues(alpha: 0.6);
-    final hlStart = highlightStart;
-    final hlEnd = highlightEnd;
+    final range = highlight;
     TategakiHighlight? tategakiHighlight;
-    if (conversion != null && hlStart != null && hlEnd != null) {
-      final range = conversion.elementRange(hlStart, hlEnd);
+    if (conversion != null && range != null) {
+      // 縦書きは、要素の番号の範囲に直して渡す
+      final elements = conversion.elementRange(range);
       tategakiHighlight = TategakiHighlight(
-        start: range.start,
-        end: range.end,
+        start: elements.start,
+        end: elements.end,
         color: highlightColor,
       );
     }
@@ -381,9 +373,9 @@ class NovelContentBody extends HookWidget {
                             child: NovelContentView(
                               elements: contentData,
                               isRubyEnabled: settingsData.isRubyEnabled,
-                              highlightStart: highlightStart,
-                              highlightEnd: highlightEnd,
-                              highlightColor: highlightColor,
+                              highlight: range == null
+                                  ? null
+                                  : BodyHighlight(range, highlightColor),
                               locator: nav.textLocator,
                             ),
                           ),

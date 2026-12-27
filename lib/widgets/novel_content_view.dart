@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/reader_text_locator.dart';
 import 'package:novelty/widgets/kenten_text_widget.dart';
 import 'package:novelty/widgets/ruby_text_widget.dart';
@@ -14,9 +15,7 @@ class NovelContentView extends HookWidget {
   const NovelContentView({
     required this.elements,
     this.isRubyEnabled = true,
-    this.highlightStart,
-    this.highlightEnd,
-    this.highlightColor,
+    this.highlight,
     this.locator,
     super.key,
   });
@@ -27,14 +26,8 @@ class NovelContentView extends HookWidget {
   /// ルビの表示設定。
   final bool isRubyEnabled;
 
-  /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）
-  final int? highlightStart;
-
-  /// 背景色を付ける範囲の終了（本文位置、含まない）
-  final int? highlightEnd;
-
-  /// 背景色。
-  final Color? highlightColor;
+  /// 背景色を付ける範囲と、その色（読み上げ中の文など。無ければ null）
+  final BodyHighlight? highlight;
 
   /// 画面の上の場所から本文位置を求める窓口（渡せば、求め方を登録する）。
   final ReaderTextLocator? locator;
@@ -47,6 +40,7 @@ class NovelContentView extends HookWidget {
     final textKey = useMemoized(GlobalKey.new);
 
     // 範囲が画面外に出たら、画面の上寄りに来るようスクロールする
+    final highlightStart = highlight?.range.start;
     useEffect(() {
       if (highlightStart == null) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -77,19 +71,10 @@ class NovelContentView extends HookWidget {
         elements,
         defaultStyle,
         isRubyEnabled: isRubyEnabled,
-        highlightStart: highlightStart,
-        highlightEnd: highlightEnd,
-        highlightColor: highlightColor,
+        highlight: highlight,
         anchorKey: anchorKey,
       ),
-      [
-        elements,
-        defaultStyle,
-        isRubyEnabled,
-        highlightStart,
-        highlightEnd,
-        highlightColor,
-      ],
+      [elements, defaultStyle, isRubyEnabled, highlight],
     );
 
     // たたいた場所の文字の本文位置の求め方を、窓口に登録する
@@ -171,23 +156,19 @@ class NovelContentView extends HookWidget {
 
   /// 小説のコンテンツ要素から`InlineSpan`のリストを生成するヘルパーメソッド。
   ///
-  /// [highlightStart]〜[highlightEnd]（本文位置）を指定すると、その範囲に
-  /// [highlightColor] の背景色を付け、範囲の先頭に [anchorKey] の目印を置く。
+  /// [highlight] を指定すると、その範囲に背景色を付け、範囲の先頭に
+  /// [anchorKey] の目印を置く。
   static List<InlineSpan> buildSpans(
     List<NovelContentElement> elements,
     TextStyle style, {
     bool isRubyEnabled = true,
-    int? highlightStart,
-    int? highlightEnd,
-    Color? highlightColor,
+    BodyHighlight? highlight,
     Key? anchorKey,
   }) => layoutSpans(
     elements,
     style,
     isRubyEnabled: isRubyEnabled,
-    highlightStart: highlightStart,
-    highlightEnd: highlightEnd,
-    highlightColor: highlightColor,
+    highlight: highlight,
     anchorKey: anchorKey,
   ).spans;
 
@@ -197,21 +178,17 @@ class NovelContentView extends HookWidget {
     List<NovelContentElement> elements,
     TextStyle style, {
     bool isRubyEnabled = true,
-    int? highlightStart,
-    int? highlightEnd,
-    Color? highlightColor,
+    BodyHighlight? highlight,
     Key? anchorKey,
   }) {
-    final hasHighlight =
-        highlightStart != null &&
-        highlightEnd != null &&
-        highlightColor != null;
+    final hasHighlight = highlight != null;
     // hasHighlight が false のときは使われない
-    final hlStart = highlightStart ?? 0;
-    final hlEnd = highlightEnd ?? 0;
-    final highlightStyle = hasHighlight
-        ? style.copyWith(backgroundColor: highlightColor)
-        : style;
+    final hlStart = highlight?.range.start ?? 0;
+    final hlEnd = highlight?.range.end ?? 0;
+    final highlightColor = highlight?.color;
+    final highlightStyle = highlight == null
+        ? style
+        : style.copyWith(backgroundColor: highlight.color);
 
     final spans = <InlineSpan>[];
     final runs = <_SpanRun>[];

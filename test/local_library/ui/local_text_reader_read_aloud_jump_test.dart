@@ -186,7 +186,7 @@ void main() {
       final view = tester.widget<NovelContentView>(
         find.byType(NovelContentView),
       );
-      expect(view.highlightStart, 27);
+      expect(view.highlight?.range.start, 27);
       await drain(tester);
     });
 

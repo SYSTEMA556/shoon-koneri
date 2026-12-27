@@ -1,4 +1,5 @@
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// NovelContentElementからTategakiElementへの変換ユーティリティ
@@ -107,9 +108,12 @@ class TategakiConversion {
   /// 各要素の開始位置（本文位置）。[elements] と同じ長さ。
   final List<int> offsets;
 
-  /// 本文位置の範囲 [start, end) にかかる要素の範囲を返す。
-  ({int start, int end}) elementRange(int start, int end) {
-    return (start: _firstAtOrAfter(start), end: _firstAtOrAfter(end));
+  /// 本文位置の範囲 [range] にかかる要素の範囲を返す。
+  ({int start, int end}) elementRange(BodyRange range) {
+    return (
+      start: _firstAtOrAfter(range.start),
+      end: _firstAtOrAfter(range.end),
+    );
   }
 
   /// [elementIndex] 番目の要素が始まる本文位置（範囲の外なら null）。

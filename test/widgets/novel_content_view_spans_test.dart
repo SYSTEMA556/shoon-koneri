@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/widgets/kenten_text_widget.dart';
 import 'package:novelty/widgets/novel_content_view.dart';
 import 'package:novelty/widgets/ruby_text_widget.dart';
@@ -60,9 +61,9 @@ void main() {
       elements,
       style,
       isRubyEnabled: ruby,
-      highlightStart: start,
-      highlightEnd: end,
-      highlightColor: color,
+      highlight: start == null || end == null
+          ? null
+          : BodyHighlight(BodyRange(start, end), color),
       anchorKey: anchor,
     ),
   );

@@ -621,10 +621,7 @@ class NovelPage extends HookConsumerWidget {
                                 ),
                                 navigation: navigationFor(episodeNum),
                                 // 読み上げ中の話にだけ、読んでいる文の色を付ける
-                                highlightStart: reading
-                                    ? speaking?.start
-                                    : null,
-                                highlightEnd: reading ? speaking?.end : null,
+                                highlight: reading ? speaking?.range : null,
                               ),
                             ),
                           );
