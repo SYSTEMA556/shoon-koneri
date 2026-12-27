@@ -3,7 +3,7 @@
 <p align="center"><img src="../../assets/app_icon/shoon.png" alt="書音コネリ" width="120"></p>
 
 このページは、[L4Ph/Novelty](https://github.com/L4Ph/Novelty) をフォーク（自分用に複製）した
-**書音コネリ（旧 Novelty-local）** で、何を足したのか・どう使うのか・中でどう動いているのかをまとめたものです。
+**書音コネリ** で、何を足したのか・どう使うのか・中でどう動いているのかをまとめたものです。
 プログラムを読んだことがない人でも、上から順に読めば全体がつかめるように書いています。
 開発者向けの設計メモ（モジュールの責務・保存形式・スレッド・CI）は [ARCHITECTURE.md](ARCHITECTURE.md) にあります。
 

@@ -30,7 +30,7 @@
 </p>
 
 > [!NOTE]
-> 書音コネリは旧 Novelty-local の新しい製品名です。上のリンクからは**正式版**が落ちてきます。いち早く試したい方には、変更のたびに作り直す[開発中の版](https://github.com/SYSTEMA556/shoon-koneri/releases/tag/apk-latest)もあります。どちらも同じ鍵で署名しているので、上から入れ替えられます（Android 版の 1.12.0 以前からは[引っ越し](docs/novelty-local/README.md#5-0-1120-以前からの引っ越しandroid)が要ります）。
+> 書音コネリは、[L4Ph/Novelty](https://github.com/L4Ph/Novelty) の非公式フォークです。上のリンクからは**正式版**が落ちてきます。いち早く試したい方には、変更のたびに作り直す[開発中の版](https://github.com/SYSTEMA556/shoon-koneri/releases/tag/apk-latest)もあります。どちらも同じ鍵で署名しているので、上から入れ替えられます（Android 版の 1.12.0 以前からは[引っ越し](docs/novelty-local/README.md#5-0-1120-以前からの引っ越しandroid)が要ります）。
 
 ---
 
@@ -108,7 +108,7 @@
 4. **好みに合わせる** — 閲覧設定で縦書き・横書き・文字・行間・色調を、読み上げ設定で声や速さを調整します。
 
 > [!IMPORTANT]
-> **Android 版は 1.13.0 で、アプリの識別名を変えました。** 1.12.0 以前（旧 Novelty-local を含む）の上には更新されず、別のアプリとして並んで入ります。古いほうを消す前に、[引っ越しの手順](docs/novelty-local/README.md#5-0-1120-以前からの引っ越しandroid)でデータを移してください。1.13.0 より後は、これまでどおり上から更新できます。Windows 版は変わりません。
+> **Android 版は 1.13.0 で、アプリの識別名を変えました。** 1.12.0 以前の上には更新されず、別のアプリとして並んで入ります。古いほうを消す前に、[引っ越しの手順](docs/novelty-local/README.md#5-0-1120-以前からの引っ越しandroid)でデータを移してください。1.13.0 より後は、これまでどおり上から更新できます。Windows 版は変わりません。
 
 > [!TIP]
 > 更新する前に「もっと」→「データとストレージ」からバックアップを取ることをおすすめします。
@@ -441,7 +441,7 @@ flutter run
 
 ## このリポジトリについて
 
-書音コネリ（旧 Novelty-local）は、[L4Ph/Novelty](https://github.com/L4Ph/Novelty) にローカル本棚・朗読・読書記録などを加えた非公式の個人用フォークです。元プロジェクトの開発者に深く感謝します。本フォークへの不具合報告は [こちらの Issues](https://github.com/SYSTEMA556/shoon-koneri/issues) へお願いします。
+書音コネリは、[L4Ph/Novelty](https://github.com/L4Ph/Novelty) にローカル本棚・朗読・読書記録などを加えた非公式の個人用フォークです。元プロジェクトの開発者に深く感謝します。本フォークへの不具合報告は [こちらの Issues](https://github.com/SYSTEMA556/shoon-koneri/issues) へお願いします。
 
 - 本棚の取り込みにファイルアクセス権限、読み上げ継続や進捗通知に必要な権限を使用します。詳細は[プライバシーポリシー](PRIVACY_POLICY.md)を参照。
 - 音声には **VOICEVOX:四国めたん・ずんだもん・春日部つむぎ・ナースロボ＿タイプＴ** などを使用します。追加音声にも個別の利用条件があります。
