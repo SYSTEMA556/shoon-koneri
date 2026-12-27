@@ -1,4 +1,4 @@
-package moe.l4ph.novelty
+package io.github.systema556.shoonkoneri
 
 import android.util.Log
 

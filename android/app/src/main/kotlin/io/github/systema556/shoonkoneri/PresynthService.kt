@@ -1,4 +1,4 @@
-package moe.l4ph.novelty
+package io.github.systema556.shoonkoneri
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -117,9 +117,9 @@ class PresynthService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "moe.l4ph.novelty.presynth"
+        private const val CHANNEL_ID = "io.github.systema556.shoonkoneri.presynth"
         private const val NOTIFICATION_ID = 5561
-        private const val ACTION_STOP = "moe.l4ph.novelty.PRESYNTH_STOP"
+        private const val ACTION_STOP = "io.github.systema556.shoonkoneri.PRESYNTH_STOP"
         private const val NOTIFY_INTERVAL_MS = 5_000L
 
         fun start(context: Context) {

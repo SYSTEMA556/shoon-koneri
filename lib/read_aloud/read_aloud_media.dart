@@ -57,7 +57,7 @@ class ReadAloudMedia {
       _handler = await AudioService.init(
         builder: () => _ReadAloudHandler(_remote),
         config: const AudioServiceConfig(
-          androidNotificationChannelId: 'moe.l4ph.novelty.read_aloud',
+          androidNotificationChannelId: 'io.github.systema556.shoonkoneri.read_aloud',
           androidNotificationChannelName: '読み上げ',
           // 一時停止中（ナビの案内中など）も通知を残し、アプリを眠らせない
           androidStopForegroundOnPause: false,

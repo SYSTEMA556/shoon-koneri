@@ -22,9 +22,8 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    // コードの置き場所（Kotlin のパッケージ名、ネイティブの関数名）。利用者には
-    // 見えないので、元の Novelty のまま（ADR-0008）
-    namespace = "moe.l4ph.novelty"
+    // Kotlin のパッケージ名。native/kanalizer_jni の関数名もこれに合わせる（ADR-0008）
+    namespace = "io.github.systema556.shoonkoneri"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "27.0.12077973"
 

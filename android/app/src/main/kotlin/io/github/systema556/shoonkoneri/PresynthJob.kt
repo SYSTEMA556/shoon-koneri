@@ -1,4 +1,4 @@
-package moe.l4ph.novelty
+package io.github.systema556.shoonkoneri
 
 import android.content.BroadcastReceiver
 import android.content.Context
