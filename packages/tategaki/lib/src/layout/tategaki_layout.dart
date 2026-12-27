@@ -53,6 +53,41 @@ class TategakiLayout {
     return index < 0 ? null : columns[index].elementAt(point.dy);
   }
 
+  /// 要素 [elementIndex] のあるページの番号
+  ///
+  /// [pages] は、読む順に並べたページの区切り。最後の要素の位置が
+  /// [elementIndex] 以上の、最初のページを返す（どのページにも入っていない
+  /// 要素は、その次の要素のあるページになる）。最後の要素より先は null。
+  static int? pageOfElement(
+    List<TategakiPageBoundary> pages,
+    int elementIndex,
+  ) {
+    // 最後の要素の位置はページの順に増えるので二分探索できる
+    int? found;
+    var low = 0;
+    var high = pages.length - 1;
+    while (low <= high) {
+      final mid = (low + high) ~/ 2;
+      final last = _lastElementUpTo(pages, mid);
+      if (last != null && last >= elementIndex) {
+        found = mid;
+        high = mid - 1;
+      } else {
+        low = mid + 1;
+      }
+    }
+    return found;
+  }
+
+  // 空のページは最後の要素を持たないため、手前のページの値を使う
+  static int? _lastElementUpTo(List<TategakiPageBoundary> pages, int index) {
+    for (var i = index; i >= 0; i--) {
+      final last = pages[i].lastElementIndex;
+      if (last != null) return last;
+    }
+    return null;
+  }
+
   /// 列リストの合計幅を計算する
   ///
   /// N列の場合、totalWidth = Σ(column.width) + columnSpacing × (N-1)

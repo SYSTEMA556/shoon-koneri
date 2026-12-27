@@ -149,45 +149,26 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
     }
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    final availableWidth = widget.width - widget.padding.horizontal;
-    final availableHeight = widget.height - widget.padding.vertical;
+    final content = _contentSize;
     final page = (controller.page ?? 0).round().clamp(0, pages.length - 1);
     return TategakiLayout.elementAt(
-      _metricsFor(page, availableHeight),
+      _metricsFor(page, content.height),
       // ページの中身は、余白の内側に描く
       box.globalToLocal(globalPosition) - widget.padding.topLeft,
-      pageWidth: availableWidth,
+      pageWidth: content.width,
     );
   }
+
+  /// 余白を引いた、ページの中身の大きさ
+  Size get _contentSize =>
+      widget.padding.deflateSize(Size(widget.width, widget.height));
 
   /// 要素 [elementIndex] を含むページの番号（見つからなければ null）
   int? _pageOfElement(int elementIndex) {
     final pages = _pages;
-    if (pages == null) return null;
-    // 最後の要素の位置はページの順に増えるので二分探索できる
-    int? found;
-    var low = 0;
-    var high = pages.length - 1;
-    while (low <= high) {
-      final mid = (low + high) ~/ 2;
-      final last = _lastElementUpTo(pages, mid);
-      if (last != null && last >= elementIndex) {
-        found = mid;
-        high = mid - 1;
-      } else {
-        low = mid + 1;
-      }
-    }
-    return found;
-  }
-
-  // 空のページは最後の要素を持たないため、手前のページの値を使う
-  static int? _lastElementUpTo(List<TategakiPageBoundary> pages, int index) {
-    for (var i = index; i >= 0; i--) {
-      final last = pages[i].lastElementIndex;
-      if (last != null) return last;
-    }
-    return null;
+    return pages == null
+        ? null
+        : TategakiLayout.pageOfElement(pages, elementIndex);
   }
 
   /// [index] 番目のページの中身（キャッシュになければ区切りから作り直す）
@@ -249,6 +230,8 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
     }
 
     final textStyle = DefaultTextStyle.of(context).style;
+    // ページの中身は、上下左右の余白を引いた大きさで計算して描く
+    final pageSize = _contentSize;
 
     // 入力が変わった場合のみページ分割を再計算する
     if (_pages == null ||
@@ -282,17 +265,14 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
       _cachedStyle = textStyle;
 
       // 列を1つずつ計算しながら、ページの区切りだけを求める
-      // （上下パディングを引いた高さ・左右パディングを引いた幅で計算）
-      final availableHeight = widget.height - widget.padding.vertical;
       final engine = TategakiColumnEngine(
         elements: widget.elements,
-        maxHeight: availableHeight,
+        maxHeight: pageSize.height,
         textStyle: textStyle,
       );
-      final availableWidth = widget.width - widget.padding.horizontal;
       _pages = TategakiLayout.paginate(
         engine: engine,
-        maxWidth: availableWidth,
+        maxWidth: pageSize.width,
       );
       _measurer = engine.measurer;
       _pageCache.clear();
@@ -315,10 +295,6 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
       return const SizedBox.shrink();
     }
 
-    final availableWidth = widget.width - widget.padding.horizontal;
-    final availableHeight = widget.height - widget.padding.vertical;
-    final pageSize = Size(availableWidth, availableHeight);
-
     // 縦書きの本のように右から左へ読み進めるため RTL を指定
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -327,7 +303,7 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
         onPageChanged: widget.onPageChanged,
         itemCount: pages.length,
         itemBuilder: (context, index) {
-          final pageMetrics = _metricsFor(index, availableHeight);
+          final pageMetrics = _metricsFor(index, pageSize.height);
           // ハイライトはそのページに含まれる場合だけ渡す
           // （他のページのプリレンダ済み画像を作り直さないため）
           final highlight = widget.highlight;
