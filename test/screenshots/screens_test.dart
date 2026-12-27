@@ -597,7 +597,19 @@ void main() {
           addedAt: DateTime(2026),
         ),
       ),
-      then: (t) => t.tapAt(const Offset(196, 426)),
+      then: (t) async {
+        for (var i = 0; i < 20; i++) {
+          await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 300)),
+          );
+          await t.pump(const Duration(milliseconds: 100));
+          debugPrint('PROBE wait=$i texts=${find.byType(RichText).evaluate().length} '
+              'progress=${find.byType(CircularProgressIndicator).evaluate().length}');
+        }
+        await t.tapAt(const Offset(196, 426));
+        await t.pump(const Duration(seconds: 1));
+        debugPrint('PROBE slider=${find.byType(Slider).evaluate().length}');
+      },
     );
   });
 
