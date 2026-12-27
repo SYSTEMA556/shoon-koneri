@@ -276,6 +276,14 @@ class LocalTextReaderPage extends HookConsumerWidget {
       body = _BookmarkScope(workId: id, mode: mode, child: body);
     }
 
+    // 読み上げ中に本文を続けて2回たたいたら、たたいた文から読み上げる。
+    // 文字の無い所（本文の外、空の行）なら、何もしない
+    void readAloudFrom(Offset globalPosition) {
+      final offset = navigation.textLocator.bodyOffsetAt(globalPosition);
+      if (offset == null) return;
+      unawaited(readAloud.playFrom(document.segmentIndexAt(offset)));
+    }
+
     // 本文の上の指の操作を実行する（何の操作かは reader_touch.dart が決める）
     void onReaderIntent(ReaderIntent intent) {
       // 表示の状態は、決まりに任せる
@@ -416,6 +424,9 @@ class LocalTextReaderPage extends HookConsumerWidget {
         guideOpacity: guideOpacity,
         canPin: id != null,
         onIntent: onReaderIntent,
+        // 読み上げ中（一時停止中を含む）だけ、続けて2回のタップを見分ける
+        // （見分ける間は、1回のタップが働くのが少し遅れる）
+        onDoubleTap: readAloud.isActive ? readAloudFrom : null,
         child: ReaderContentInsets(child: body),
       ),
       positionBar: ReaderPositionBar(
