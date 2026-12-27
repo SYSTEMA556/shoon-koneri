@@ -101,10 +101,17 @@ class TouchSession {
     this.touch,
     this.scrolling = const {},
     this.justStopped = false,
+    this.awaitedTap,
   });
 
   /// 追っている指（追っていなければ null）。
   final TrackedTouch? touch;
+
+  /// 2回目を待っている、1回目のタップの記録（待っていなければ null）。
+  ///
+  /// ダブルタップを見分ける間だけ覚える。2回目にならなかったら、
+  /// 1回のタップとして渡す。
+  final TouchTrace? awaitedTap;
 
   /// 指で流されて動いている最中のスクロール（部品ごとの目印）。
   final Set<Object> scrolling;
@@ -122,6 +129,7 @@ class TouchSession {
     touch: touch,
     scrolling: scrolling,
     justStopped: justStopped,
+    awaitedTap: awaitedTap,
   );
 
   TouchSession _withScrolling(Set<Object> scrolling, {bool? justStopped}) =>
@@ -129,7 +137,16 @@ class TouchSession {
         touch: touch,
         scrolling: Set.unmodifiable(scrolling),
         justStopped: justStopped ?? this.justStopped,
+        awaitedTap: awaitedTap,
       );
+
+  // 追っていた指を片付け、2回目を待つタップを [awaiting] にする
+  // （null なら待たない）
+  TouchSession _settled({required TouchTrace? awaiting}) => TouchSession(
+    scrolling: scrolling,
+    justStopped: justStopped,
+    awaitedTap: awaiting,
+  );
 }
 
 /// 受け口に起きる出来事。
@@ -282,6 +299,12 @@ final class LongPressElapsed extends TrackedTouchEvent {
   const LongPressElapsed();
 }
 
+/// 2回目のタップを待つ時間が過ぎた。
+final class DoubleTapWindowElapsed extends TouchEvent {
+  /// コンストラクタ。
+  const DoubleTapWindowElapsed();
+}
+
 /// 受け口が、状態の外に対して頼むこと。
 @immutable
 sealed class TouchEffect {
@@ -377,12 +400,51 @@ final class SettleAfterDispatch extends TouchEffect {
   const SettleAfterDispatch();
 }
 
+/// 2回目のタップの待ちを始める（[after] たったら [DoubleTapWindowElapsed]）。
+final class ArmDoubleTap extends TouchEffect {
+  /// コンストラクタ。
+  const ArmDoubleTap(this.after);
+
+  /// 待つ時間。
+  final Duration after;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ArmDoubleTap && other.after == after;
+
+  @override
+  int get hashCode => Object.hash(ArmDoubleTap, after);
+
+  @override
+  String toString() => 'ArmDoubleTap($after)';
+}
+
+/// 2回目のタップの待ちをやめる。
+final class DisarmDoubleTap extends TouchEffect {
+  /// コンストラクタ。
+  const DisarmDoubleTap();
+}
+
+/// 続けて2回たたかれた（ダブルタップ）ことを、2回目の記録で渡す。
+///
+/// 1回目の記録は渡さない（1回のタップとしては働かせない）。
+final class ReportDoubleTap extends TouchEffect {
+  /// コンストラクタ。
+  const ReportDoubleTap(this.trace);
+
+  /// 2回目の、触れてから離れるまでの記録。
+  final TouchTrace trace;
+}
+
 /// 出来事のあとの状態と、頼みごと（順に実行する）。
 typedef TouchStep = ({TouchSession session, List<TouchEffect> effects});
 
 /// [session] に [event] が起きたあとの状態と、頼みごとを返す。
 ///
-/// [rules] はタップ・長押しの境目、[canPin] は長押しでしおりを挟めるか。
+/// [rules] はタップ・長押し・ダブルタップの境目、[canPin] は長押しで
+/// しおりを挟めるか。[doubleTap] が true の間は、続けて2回たたいたものを
+/// ダブルタップとして見分ける（そのぶん、1回のタップを渡すのは、2回目を
+/// 待ってからになる）。
 /// 状態の書き換えは、すべてここを通す。関係のない出来事では、[session] を
 /// そのまま返す。
 TouchStep reduceTouch(
@@ -390,6 +452,7 @@ TouchStep reduceTouch(
   TouchEvent event, {
   required ReaderTouchRules rules,
   required bool canPin,
+  bool doubleTap = false,
 }) {
   TouchStep unchanged() => (session: session, effects: const []);
 
@@ -398,20 +461,33 @@ TouchStep reduceTouch(
       // 指は1本だけ追う
       if (session.touch != null) return unchanged();
       final moving = session.isContentMoving;
+      final awaited = session.awaitedTap;
+      // 待っていたタップの近くに触れたら、2回目として成り行きを見る。
+      // 離れた所なら、待っていたタップは1回のタップとして先に渡す
+      final isSecond =
+          awaited != null &&
+          doubleTap &&
+          rules.isNearForDoubleTap(awaited.up, event.position);
       return (
-        session: session._withTouch(
-          TrackedTouch(
-            pointer: event.pointer,
-            down: event.position,
-            downGlobal: event.globalPosition,
-            downTime: event.time,
-            last: event.position,
-            lastTime: event.time,
-            contentWasMoving: moving,
-          ),
-        ),
-        // 動いている本文を止めるためのタッチは、長押しにしない
-        effects: [if (canPin && !moving) ArmLongPress(rules.longPress)],
+        session: session
+            ._settled(awaiting: isSecond ? awaited : null)
+            ._withTouch(
+              TrackedTouch(
+                pointer: event.pointer,
+                down: event.position,
+                downGlobal: event.globalPosition,
+                downTime: event.time,
+                last: event.position,
+                lastTime: event.time,
+                contentWasMoving: moving,
+              ),
+            ),
+        effects: [
+          if (awaited != null) const DisarmDoubleTap(),
+          if (awaited != null && !isSecond) ReportTouch(awaited),
+          // 動いている本文を止めるためのタッチは、長押しにしない
+          if (canPin && !moving) ArmLongPress(rules.longPress),
+        ],
       );
 
     case TrackedTouchEvent():
@@ -419,7 +495,23 @@ TouchStep reduceTouch(
       // 指の有無を確かめるのは、ここだけ
       final touch = session.touch;
       if (touch == null || !event.concerns(touch.pointer)) return unchanged();
-      return _reduceTracked(session, touch, event, rules);
+      return _reduceTracked(
+        session,
+        touch,
+        event,
+        rules,
+        canPin: canPin,
+        doubleTap: doubleTap,
+      );
+
+    case DoubleTapWindowElapsed():
+      // 2本目が触れている間は、その成り行きが決める
+      final awaited = session.awaitedTap;
+      if (awaited == null || session.touch != null) return unchanged();
+      return (
+        session: session._settled(awaiting: null),
+        effects: [ReportTouch(awaited)],
+      );
 
     case ScrollBegan(:final source, :final byUser):
       // 指で動かし始めたものだけを数える（ページ送りなど自分の動きは数えない）
@@ -459,8 +551,23 @@ TouchStep _reduceTracked(
   TouchSession session,
   TrackedTouch touch,
   TrackedTouchEvent event,
-  ReaderTouchRules rules,
-) {
+  ReaderTouchRules rules, {
+  required bool canPin,
+  required bool doubleTap,
+}) {
+  // 誰にも受け取られないまま、指 [done] が離れた
+  TouchStep finished(
+    TrackedTouch done, {
+    List<TouchEffect> before = const [],
+  }) => _finished(
+    session,
+    done,
+    rules,
+    before: before,
+    canPin: canPin,
+    doubleTap: doubleTap,
+  );
+
   switch (event) {
     case TouchMoved(:final globalPosition):
       return (
@@ -483,14 +590,14 @@ TouchStep _reduceTracked(
           effects: [StopTracking(pointer)],
         );
       }
-      return _finished(session, lifted, before: [StopTracking(pointer)]);
+      return finished(lifted, before: [StopTracking(pointer)]);
 
     case ArenaWon():
       final won = touch._copyWith(hasWon: true);
       if (!won.isLifted) {
         return (session: session._withTouch(won), effects: const []);
       }
-      return _finished(session, won);
+      return finished(won);
 
     case ArenaLost():
     case TouchInterrupted():
@@ -509,28 +616,55 @@ TouchStep _reduceTracked(
   }
 }
 
-// 誰にも受け取られないまま指が離れた: 片付けて、記録を渡す
+// 誰にも受け取られないまま指が離れた: 片付けて、記録を渡す。
+//
+// ダブルタップを見分けている間（[doubleTap]）は、タップをすぐには渡さない:
+// - 1回目のタップは、覚えて2回目を待つ
+// - 待っていたタップに続く2回目のタップは、ダブルタップとして渡す
+// - 2回目がタップでなければ（動かした・長押し）、1回目・2回目の順に渡す
 TouchStep _finished(
   TouchSession session,
-  TrackedTouch touch, {
+  TrackedTouch touch,
+  ReaderTouchRules rules, {
+  required bool canPin,
+  required bool doubleTap,
   List<TouchEffect> before = const [],
-}) => (
-  session: session._withTouch(null),
-  effects: [
-    ...before,
-    // 勝負は付いているので、取り合いへの登録の後始末だけになる
-    ResolveArena(touch.pointer, accepted: true),
-    const DisarmLongPress(),
-    ReportTouch(touch.trace),
-  ],
-);
+}) {
+  final trace = touch.trace;
+  final awaited = session.awaitedTap;
+  final isTap = doubleTap && rules.isTap(trace, canPin: canPin);
+  // これが1回目のタップなら、渡さずに覚える
+  final startsWaiting = isTap && awaited == null;
+  return (
+    session: session._settled(awaiting: startsWaiting ? trace : null),
+    effects: [
+      ...before,
+      // 勝負は付いているので、取り合いへの登録の後始末だけになる
+      ResolveArena(touch.pointer, accepted: true),
+      const DisarmLongPress(),
+      if (startsWaiting)
+        ArmDoubleTap(rules.doubleTapWindow)
+      else if (isTap)
+        ReportDoubleTap(trace)
+      else ...[
+        if (awaited != null) ReportTouch(awaited),
+        ReportTouch(trace),
+      ],
+    ],
+  );
+}
 
-// ほかの部品が受け取った、または取り消された: 記録は渡さずに片付ける
-TouchStep _cancelled(TouchSession session, TrackedTouch touch) => (
-  session: session._withTouch(null),
-  effects: [
-    if (!touch.isLifted) StopTracking(touch.pointer),
-    ResolveArena(touch.pointer, accepted: false),
-    const DisarmLongPress(),
-  ],
-);
+// ほかの部品が受け取った、または取り消された: 記録は渡さずに片付ける。
+// 2回目を待っていたタップがあれば、1回のタップとして渡す
+TouchStep _cancelled(TouchSession session, TrackedTouch touch) {
+  final awaited = session.awaitedTap;
+  return (
+    session: session._settled(awaiting: null),
+    effects: [
+      if (!touch.isLifted) StopTracking(touch.pointer),
+      ResolveArena(touch.pointer, accepted: false),
+      const DisarmLongPress(),
+      if (awaited != null) ReportTouch(awaited),
+    ],
+  );
+}

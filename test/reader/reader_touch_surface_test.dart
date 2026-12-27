@@ -28,6 +28,8 @@ void main() {
     bool isVertical = true,
     bool canPin = true,
     double guideOpacity = 0,
+    ValueChanged<Offset>? onDoubleTap,
+    EdgeInsets padding = EdgeInsets.zero,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -42,13 +44,17 @@ void main() {
               gestureSettings: const DeviceGestureSettings(touchSlop: 8),
             ),
             child: Scaffold(
-              body: ReaderTouchSurface(
-                zones: zones,
-                guideOpacity: guideOpacity,
-                isVertical: isVertical,
-                canPin: canPin,
-                onIntent: intents.add,
-                child: child,
+              body: Padding(
+                padding: padding,
+                child: ReaderTouchSurface(
+                  zones: zones,
+                  guideOpacity: guideOpacity,
+                  isVertical: isVertical,
+                  canPin: canPin,
+                  onIntent: intents.add,
+                  onDoubleTap: onDoubleTap,
+                  child: child,
+                ),
               ),
             ),
           ),
@@ -387,6 +393,229 @@ void main() {
 
       expect(haptics, isEmpty);
       expect(intents, isEmpty);
+    });
+  });
+
+  group('ダブルタップ', () {
+    const wait = Duration(milliseconds: 300);
+    const soon = Duration(milliseconds: 100);
+
+    test('見分ける境目は、Flutter の標準のダブルタップと同じ', () {
+      const rules = ReaderTouchRules();
+      expect(rules.doubleTapWindow, kDoubleTapTimeout);
+      expect(rules.doubleTapSlop, kDoubleTapSlop);
+    });
+
+    testWidgets('見分けている間は、1回のタップは 0.3 秒たってから操作になる', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+
+      await tester.tapAt(center);
+      expect(intents, isEmpty);
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(intents, isEmpty);
+      await tester.pump(const Duration(milliseconds: 2));
+
+      expect(intents, [ReaderIntent.menu]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('続けて2回たたくと、2回目の場所を知らせ、操作にはしない', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+
+      await tester.tapAt(center);
+      await tester.pump(soon);
+      await tester.tapAt(center + const Offset(10, 4));
+      await tester.pump(wait * 2);
+
+      expect(doubleTaps, [center + const Offset(10, 4)]);
+      expect(intents, isEmpty);
+    });
+
+    testWidgets('知らせる場所は、画面全体での場所', (tester) async {
+      final doubleTaps = <Offset>[];
+      await pumpSurface(
+        tester,
+        onDoubleTap: doubleTaps.add,
+        // 受け口が、画面の途中から始まっている
+        padding: const EdgeInsets.only(left: 30, top: 120),
+      );
+
+      await tester.tapAt(center);
+      await tester.pump(soon);
+      await tester.tapAt(center);
+
+      expect(doubleTaps, [center]);
+    });
+
+    testWidgets('ページボタンの上でも、2回たたけばページは動かない', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(
+        tester,
+        zones: zones,
+        onDoubleTap: doubleTaps.add,
+      );
+
+      await tester.tapAt(leftEdge);
+      await tester.pump(soon);
+      await tester.tapAt(leftEdge);
+      await tester.pump(wait * 2);
+
+      expect(doubleTaps, [leftEdge]);
+      expect(intents, isEmpty);
+    });
+
+    testWidgets('スクロールする部品の上でも、2回たたけば知らせる', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(
+        tester,
+        child: verticalList(),
+        onDoubleTap: doubleTaps.add,
+      );
+
+      await tester.tapAt(center);
+      await tester.pump(soon);
+      await tester.tapAt(center);
+      await tester.pump(wait * 2);
+
+      expect(doubleTaps, [center]);
+      expect(intents, isEmpty);
+    });
+
+    testWidgets('離れた2か所を続けてたたくと、1回のタップが2つ', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(
+        tester,
+        zones: zones,
+        onDoubleTap: doubleTaps.add,
+      );
+
+      await tester.tapAt(leftEdge);
+      await tester.pump(soon);
+      // 2つ目に触れた時点で、1つ目が操作になる
+      final gesture = await tester.startGesture(center);
+      expect(intents, [ReaderIntent.next]);
+      await gesture.up();
+      await tester.pump(wait + soon);
+
+      expect(intents, [ReaderIntent.next, ReaderIntent.menu]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('0.3 秒を過ぎてからの2回目は、別々のタップ', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+
+      await tester.tapAt(center);
+      await tester.pump(wait + const Duration(milliseconds: 1));
+      await tester.tapAt(center);
+      await tester.pump(wait + const Duration(milliseconds: 1));
+
+      expect(intents, [ReaderIntent.menu, ReaderIntent.menu]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('2回目は、触れるのが間に合えば、離すのは遅くてもよい', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(
+        tester,
+        canPin: false,
+        onDoubleTap: doubleTaps.add,
+      );
+
+      await tester.tapAt(center);
+      await tester.pump(soon);
+      final gesture = await tester.startGesture(center);
+      // 触れている間に 0.3 秒を過ぎても、1回目は操作にならない
+      await tester.pump(wait);
+      expect(intents, isEmpty);
+      await gesture.up();
+
+      expect(doubleTaps, [center]);
+      expect(intents, isEmpty);
+    });
+
+    testWidgets('タップのあとの動かす操作は、タップ・ページ送りの順', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+
+      await tester.tapAt(center);
+      await tester.pump(soon);
+      await tester.dragFrom(center, const Offset(60, 0));
+
+      expect(intents, [ReaderIntent.menu, ReaderIntent.next]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('2回目をスクロールが受け取ったら、1回目だけ操作になる', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(
+        tester,
+        child: verticalList(),
+        onDoubleTap: doubleTaps.add,
+      );
+
+      await tester.tapAt(center);
+      await tester.pump(soon);
+      await tester.dragFrom(center, const Offset(0, -80));
+      await tester.pump(wait * 2);
+
+      expect(intents, [ReaderIntent.menu]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('動かす操作と長押しは、待たない', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+
+      await tester.dragFrom(center, const Offset(60, 0));
+      expect(intents, [ReaderIntent.next]);
+
+      final gesture = await tester.createGesture();
+      await gesture.down(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.up(timeStamp: const Duration(milliseconds: 600));
+      expect(intents, [ReaderIntent.next, ReaderIntent.pin]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('待っている間に見分けをやめても、時間が過ぎればタップになる', (tester) async {
+      final doubleTaps = <Offset>[];
+      final waiting = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+      await tester.tapAt(center);
+      await tester.pump(soon);
+
+      // 読み上げが止まるなどして、見分けなくなった
+      final after = await pumpSurface(tester);
+      await tester.pump(wait);
+
+      // 操作は、今の受け取り先へ渡る
+      expect(waiting, isEmpty);
+      expect(after, [ReaderIntent.menu]);
+      expect(doubleTaps, isEmpty);
+    });
+
+    testWidgets('待っている間に画面が閉じても、何も起きない', (tester) async {
+      final doubleTaps = <Offset>[];
+      final intents = await pumpSurface(tester, onDoubleTap: doubleTaps.add);
+
+      await tester.tapAt(center);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(wait * 2);
+
+      expect(intents, isEmpty);
+      expect(doubleTaps, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('待ちは、画面が閉じるときに片付ける', (tester) async {
+      await pumpSurface(tester, onDoubleTap: (_) {});
+
+      await tester.tapAt(center);
+      await tester.pumpWidget(const SizedBox());
+
+      // 待ちが残っていれば、テストの終わりに「タイマーが残っている」で落ちる
     });
   });
 
