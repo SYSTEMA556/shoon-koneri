@@ -181,8 +181,9 @@ void main() {
       await settle(tester);
 
       expect(position.pixels, 500);
-      // 500 は第31列（496〜512）の中
-      expect(seen.last, 372);
+      // 500 は第31列（496〜512）の中。動ける範囲の外（784）へいったん出て、
+      // そこの要素（588 番）を知らせたりはしない
+      expect(seen.toSet(), {372});
     });
   });
 
