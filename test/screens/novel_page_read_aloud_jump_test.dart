@@ -9,6 +9,7 @@ import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/bookmarks/web_pins.dart';
 import 'package:novelty/models/episode.dart';
 import 'package:novelty/models/novel_info.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/repositories/novel_repository.dart';
 import 'package:novelty/screens/novel_page.dart';
 import 'package:novelty/sites/novel_source.dart';
@@ -27,6 +28,8 @@ class _Settings extends Settings {
     isIncognito: false,
     isPageFlip: false,
     isRubyEnabled: false,
+    // 場面ごとに速さを変えない（どの文も、選んだ速さのまま読む）
+    ttsActing: 0,
   );
 }
 
@@ -59,11 +62,14 @@ void main() {
 
   // 端末の音声合成に読ませた文（止められるまで、読み終わらない）
   final spoken = <String>[];
+  // 端末の音声合成に頼んだ速さ（ふだんの速さ 1.0倍 が 0.5）
+  final rates = <double>[];
   Completer<Object?>? speaking;
   late MockNovelRepository repository;
 
   setUp(() {
     spoken.clear();
+    rates.clear();
     speaking = null;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -73,6 +79,9 @@ void main() {
               case 'speak':
                 spoken.add(call.arguments as String);
                 return (speaking = Completer<Object?>()).future;
+              case 'setSpeechRate':
+                rates.add((call.arguments as num).toDouble());
+                return Future.value(1);
               case 'stop':
                 final current = speaking;
                 speaking = null;
@@ -198,13 +207,37 @@ void main() {
 
   // 操作バーを出し、読み上げボタンから「この話の最初から」で読み始める
   Future<void> startReadAloud(WidgetTester tester) async {
-    await tester.tapAt(const Offset(200, 600));
-    await tester.pumpAndSettle();
+    if (find.byTooltip('読み上げ').evaluate().isEmpty) {
+      await tester.tapAt(const Offset(200, 600));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byTooltip('読み上げ'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('この話の最初から'));
     await settle(tester);
-    expect(spoken, [sentences[0]]);
+    expect(spoken.last, sentences[0]);
+  }
+
+  // 下の再生バーから再生中の画面を開き、読む速さを [label] に変えて、閉じる
+  Future<void> chooseSpeed(WidgetTester tester, String label) async {
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(ReadAloudBar),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    await settle(tester);
+    await tester.tap(find.byTooltip('読む速さ'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, label));
+    await settle(tester);
+    // 速さを選ぶ画面と、再生中の画面を閉じる
+    tester.state<NavigatorState>(find.byType(Navigator))
+      ..pop()
+      ..pop();
+    await settle(tester);
   }
 
   // 続けて2回たたく
@@ -259,6 +292,69 @@ void main() {
     );
     expect(highlights(tester).whereType<int>(), [54]);
     await finish(tester);
+  });
+
+  group('再生中の画面で変えた速さ（この作品を読んでいる間だけの速さ）', () {
+    testWidgets('同じ話の中では、次の文から変えた速さで読む', (tester) async {
+      await pumpReader(tester);
+      await startReadAloud(tester);
+      expect(rates.last, 0.5);
+
+      await chooseSpeed(tester, '1.5倍');
+      await doubleTapAt(tester, onLine(tester, 3));
+
+      expect(spoken.last, sentences[3]);
+      expect(rates.last, 0.75);
+      await finish(tester);
+    });
+
+    testWidgets('別の話の文を2回たたいて読み始めても、変えた速さのまま', (tester) async {
+      await pumpReader(tester);
+      await startReadAloud(tester);
+      await chooseSpeed(tester, '1.5倍');
+
+      // 次の話へ送って、その話の文を2回たたく
+      await tester.dragFrom(const Offset(350, 600), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      await doubleTapAt(tester, onLine(tester, 6));
+
+      expect(spoken.last, sentences[6]);
+      expect(rates.last, 0.75);
+      await finish(tester);
+    });
+
+    testWidgets('1話を読み終えて次の話へ進んでも、変えた速さのまま', (tester) async {
+      await pumpReader(tester);
+      await startReadAloud(tester);
+      await chooseSpeed(tester, '1.5倍');
+      // 最後の文へ移り、読み終える
+      await doubleTapAt(tester, onLine(tester, 7));
+      expect(spoken.last, sentences[7]);
+      final spokenBefore = spoken.length;
+
+      speaking!.complete(1);
+      await settle(tester);
+
+      // 次の話を読み始めている
+      expect(spoken.length, greaterThan(spokenBefore));
+      expect(rates.last, 0.75);
+      await finish(tester);
+    });
+
+    testWidgets('自分で読み上げを終えたあとに読み直すと、ふだんの速さに戻る', (tester) async {
+      await pumpReader(tester);
+      await startReadAloud(tester);
+      await chooseSpeed(tester, '1.5倍');
+      await doubleTapAt(tester, onLine(tester, 3));
+      expect(rates.last, 0.75);
+
+      await tester.tap(find.byTooltip('読み上げを終える'));
+      await settle(tester);
+      await startReadAloud(tester);
+
+      expect(rates.last, 0.5);
+      await finish(tester);
+    });
   });
 
   testWidgets('読み上げていないときは、今までどおり（待たずに働き、読み上げは始まらない）', (tester) async {

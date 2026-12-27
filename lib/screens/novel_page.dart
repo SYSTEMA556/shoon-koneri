@@ -252,8 +252,16 @@ class NovelPage extends HookConsumerWidget {
           final elements = await loadEpisode(ep);
           if (elements == null) return;
           final heading = await headingOf(ep);
-          // 古い読み上げを先に止める（端末の音声合成は1つを共有するため）
-          readAloud.value?.dispose();
+          // 古い読み上げを先に止める（端末の音声合成は1つを共有するため）。
+          // 再生中の画面で変えた速さは「この作品を読んでいる間」のものなので、
+          // 読んでいる途中で話を替えたとき・読み終えて次の話へ進むときは引き継ぐ
+          // （自分で読み上げを終えたあとは、ふだんの速さに戻す）
+          final previous = readAloud.value;
+          final carriedSpeed =
+              previous != null && (previous.isActive || previous.finished)
+              ? previous.speed
+              : null;
+          previous?.dispose();
           final document = SpeechDocument.fromElements(elements);
           final pacer = RequestPacer(const Duration(seconds: 1));
           final controller = ReadAloudController(
@@ -284,6 +292,7 @@ class NovelPage extends HookConsumerWidget {
             },
           );
           applyReadAloudSettings(controller, settingsValue);
+          if (carriedSpeed != null) controller.changeSpeed(carriedSpeed);
           readAloud.value = controller;
           readingEpisode.value = ep;
           if (document.segments.isEmpty) {
