@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 
@@ -113,8 +114,12 @@ void main() {
         emotion: SpeechEmotion.surprise,
         intensity: 1,
       );
-      final p = surprise.prosody(baseRate: 1, basePitch: 2, acting: 1);
-      expect(p.rate, 1);
+      final p = surprise.prosody(
+        baseRate: maxReadingSpeed / 2,
+        basePitch: 2,
+        acting: 1,
+      );
+      expect(p.rate, maxReadingSpeed / 2);
       expect(p.pitch, 2);
     });
   });

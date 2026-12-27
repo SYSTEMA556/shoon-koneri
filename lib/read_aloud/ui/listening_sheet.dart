@@ -16,8 +16,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:novelty/read_aloud/presynth/presynth_sheet.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/reading_dictionary_sheet.dart';
+import 'package:novelty/read_aloud/ui/speed_picker.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';
@@ -25,9 +27,6 @@ import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/utils/font_family.dart';
 import 'package:novelty/widgets/book_cover.dart';
 import 'package:novelty/widgets/motion.dart';
-
-/// 選べる速さ。
-const listeningSpeeds = [0.8, 1.0, 1.2, 1.5, 2.0];
 
 /// 選べるスリープタイマー（分。0 は解除）。
 const sleepTimerMinutes = [0, 15, 30, 45, 60, 90];
@@ -75,8 +74,6 @@ String _durationLabel(int minutes) {
   final rest = minutes % 60;
   return rest == 0 ? '$hours時間' : '$hours時間$rest分';
 }
-
-String _speedLabel(double speed) => '${speed.toStringAsFixed(1)}倍';
 
 /// 再生位置と残り時間の目安。文の長さに関わらず本文の文字位置で計算する。
 ({double fraction, int remainingMinutes}) listeningProgress(
@@ -149,50 +146,50 @@ class _PlayerState extends State<_Player> {
     action();
   }
 
-  Future<void> _chooseSpeed(ReadAloudController c) async {
-    final chosen = await showModalBottomSheet<double>(
-      context: context,
-      backgroundColor: NoveltyStage.surface,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '読む速さ',
-                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+  Future<void> _chooseSpeed(ReadAloudController c) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: NoveltyStage.surface,
+        builder: (sheetContext) => SafeArea(
+          child: SingleChildScrollView(
+            // 数字を打つキーボードに隠れないよう、その分だけ持ち上げる
+            padding: EdgeInsets.fromLTRB(
+              24,
+              0,
+              24,
+              24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '読む速さ',
+                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: NoveltySpace.m),
-              Wrap(
-                spacing: NoveltySpace.s,
-                runSpacing: NoveltySpace.s,
-                children: [
-                  for (final rate in listeningSpeeds)
-                    ChoiceChip(
-                      label: Text(_speedLabel(rate)),
-                      selected: (c.speed - rate).abs() < 0.01,
-                      onSelected: (_) => Navigator.of(sheetContext).pop(rate),
-                    ),
-                ],
-              ),
-              const SizedBox(height: NoveltySpace.s),
-              Text(
-                '次の文から変わります。この作品を読んでいる間だけの速さです。',
-                style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                  color: NoveltyStage.textDim,
+                const SizedBox(height: NoveltySpace.m),
+                SpeedPicker(
+                  speed: c.speed,
+                  onChanged: (speed) {
+                    if (!c.isClosed) c.changeSpeed(speed);
+                  },
                 ),
-              ),
-            ],
+                const SizedBox(height: NoveltySpace.s),
+                Text(
+                  '次の文から変わります。この作品を読んでいる間だけの速さです。',
+                  style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                    color: NoveltyStage.textDim,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    if (chosen != null && !c.isClosed) c.changeSpeed(chosen);
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -428,7 +425,7 @@ class _PlayerState extends State<_Player> {
           children: [
             _Pill(
               icon: Icons.speed,
-              label: _speedLabel(c.speed),
+              label: readingSpeedLabel(c.speed),
               tooltip: '読む速さ',
               onPressed: () => unawaited(_chooseSpeed(c)),
             ),

@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:novelty/read_aloud/pronunciation/reading_dictionary.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
@@ -417,11 +418,11 @@ class ReadAloudController extends ChangeNotifier {
   bool get isClosed => _closed.isCompleted;
 
   /// 今の作品の一時的な速度倍率。
-  double get speed => _rate * 2;
+  double get speed => rateToSpeed(_rate);
 
   /// 次の文から速度を変える。
   void changeSpeed(double value) {
-    final nextRate = (value / 2).clamp(0.1, 1.0);
+    final nextRate = clampSpeechRate(speedToRate(value));
     if (_rate == nextRate) return;
     _rate = nextRate;
     if (_engine case final PrefetchControl engine
