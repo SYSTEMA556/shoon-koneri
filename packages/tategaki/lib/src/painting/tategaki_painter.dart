@@ -25,23 +25,16 @@ class TategakiPainter extends CustomPainter {
     // Rect.largestなどが返るため、常に描画される（安全）
     final clipRect = canvas.getLocalClipBounds();
 
-    // コンテンツ幅がキャンバス幅より小さい場合、中央揃えにする
-    final contentWidth = metrics.size.width;
-    final horizontalPadding = (size.width - contentWidth) / 2;
-
-    // 右端の開始位置
-    // 通常は size.width だが、中央揃えの場合は右側に padding 分の余白ができる
-    // つまり size.width - horizontalPadding
-    // コンテンツ幅の方が大きい場合（スクロール時など）は通常通り size.width から開始
-    var nextColumnX =
-        size.width - (horizontalPadding > 0 ? horizontalPadding : 0);
+    // 各列の左端。コンテンツ幅がキャンバス幅より小さい場合の中央揃えも含め、
+    // 並びの計算は TategakiLayout にある（場所から要素を求める計算と共用）
+    final lefts = TategakiLayout.columnLefts(metrics, size.width);
 
     for (var i = 0; i < metrics.columns.length; i++) {
       final column = metrics.columns[i];
       // 最初の列はスペースなし、2列目以降はスペースあり
       final spacing = i == 0 ? 0.0 : TategakiLayout.columnSpacing;
-      final columnTotalWidth = spacing + column.width;
-      final currentColumnX = nextColumnX - columnTotalWidth;
+      final currentColumnX = lefts[i];
+      final nextColumnX = currentColumnX + spacing + column.width;
 
       // 描画最適化: 列が可視領域に含まれているか判定
       // Tategakiは右から左へ並ぶため
@@ -54,10 +47,7 @@ class TategakiPainter extends CustomPainter {
       );
 
       // overlapsは境界線上も含むため安全
-      if (!clipRect.overlaps(columnRect)) {
-        nextColumnX = currentColumnX;
-        continue;
-      }
+      if (!clipRect.overlaps(columnRect)) continue;
 
       highlight?.paintColumn(canvas, column, Offset(currentColumnX, 0));
       for (final placed in column.placedItems) {
@@ -66,13 +56,11 @@ class TategakiPainter extends CustomPainter {
           Offset(currentColumnX + placed.blockOffset, placed.inlineOffset),
         );
       }
-      nextColumnX = currentColumnX;
     }
   }
 
   @override
   bool shouldRepaint(covariant TategakiPainter oldDelegate) {
-    return metrics != oldDelegate.metrics ||
-        highlight != oldDelegate.highlight;
+    return metrics != oldDelegate.metrics || highlight != oldDelegate.highlight;
   }
 }

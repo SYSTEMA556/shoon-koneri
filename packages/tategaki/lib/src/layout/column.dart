@@ -55,8 +55,7 @@ class TategakiColumn {
   final double baseWidth;
 
   /// 描画要素のリスト（配置順）
-  List<Paintable> get items =>
-      [for (final p in placedItems) p.item.paintable];
+  List<Paintable> get items => [for (final p in placedItems) p.item.paintable];
 
   /// 内容が空かどうか
   bool get isEmpty => placedItems.isEmpty;
@@ -68,6 +67,20 @@ class TategakiColumn {
   /// 列に含まれる最後の要素の位置（空の列は null）
   int? get lastElementIndex =>
       placedItems.isEmpty ? null : placedItems.last.elementIndex;
+
+  /// 列の上端から [inline] の所に描かれる要素の位置
+  ///
+  /// 最初の文字より上・最後の文字より下は、端の文字として扱う。
+  /// 空の列と、元の要素が分からない文字は null。
+  int? elementAt(double inline) {
+    if (placedItems.isEmpty) return null;
+    // 下の端が [inline] より下にある、最初の文字
+    final placed = placedItems.firstWhere(
+      (p) => inline < p.inlineOffset + p.item.advance,
+      orElse: () => placedItems.last,
+    );
+    return placed.elementIndex < 0 ? null : placed.elementIndex;
+  }
 }
 
 /// レイアウト計算結果のメトリクス

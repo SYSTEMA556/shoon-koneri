@@ -307,10 +307,13 @@ void main() {
     testWidgets('本文が画面から外れたら、求め方も外す', (tester) async {
       final locator = await pumpView(tester, twoLines);
       expect(locator.bodyOffsetAt(const Offset(5, 10)), 0);
+      expect(locator.isAttached, isTrue);
 
       await tester.pumpWidget(const SizedBox());
 
       expect(locator.bodyOffsetAt(const Offset(5, 10)), isNull);
+      // 外れた部品を、つかんだままにしない
+      expect(locator.isAttached, isFalse);
     });
 
     testWidgets('窓口を渡さなければ、何も登録しない', (tester) async {

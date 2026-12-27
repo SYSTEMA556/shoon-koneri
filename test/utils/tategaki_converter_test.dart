@@ -81,4 +81,34 @@ void main() {
       expect(rubyElementsWithoutRuby, hasLength(0));
     });
   });
+
+  group('TategakiConversion.bodyOffsetOf（要素の本文位置）', () {
+    final conversion = TategakiConverter.convertWithOffsets([
+      PlainText('あい'),
+      RubyText('漢字', 'かんじ'),
+      NewLine(),
+      PlainText('う'),
+    ]);
+
+    test('要素の番号から、その要素が始まる本文位置を返す', () {
+      expect(conversion.elements, isNotEmpty);
+      for (var i = 0; i < conversion.elements.length; i++) {
+        expect(conversion.bodyOffsetOf(i), conversion.offsets[i]);
+      }
+    });
+
+    test('ルビは親文字の先頭、その後ろは親文字の長さぶん進む', () {
+      final ruby = conversion.elements.indexWhere((e) => e is TategakiRuby);
+
+      expect(conversion.bodyOffsetOf(ruby), 2);
+      // ルビの次（改行）は 4、その次（う）は 5
+      expect(conversion.bodyOffsetOf(ruby + 1), 4);
+      expect(conversion.bodyOffsetOf(conversion.elements.length - 1), 5);
+    });
+
+    test('範囲の外は null', () {
+      expect(conversion.bodyOffsetOf(-1), isNull);
+      expect(conversion.bodyOffsetOf(conversion.elements.length), isNull);
+    });
+  });
 }

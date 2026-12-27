@@ -7,6 +7,7 @@ import 'package:tategaki/src/highlight.dart';
 import 'package:tategaki/src/layout/tategaki_column_engine.dart';
 import 'package:tategaki/src/layout/tategaki_layout.dart';
 import 'package:tategaki/src/painting/tategaki_column_painter.dart';
+import 'package:tategaki/src/tategaki_locator.dart';
 import 'package:tategaki/src/tategaki_text_controller.dart';
 
 /// 縦書きテキストを表示するウィジェット（横スクロール）
@@ -28,6 +29,7 @@ class TategakiText extends StatefulWidget {
     this.followHighlight = true,
     this.controller,
     this.onVisibleElementChanged,
+    this.locator,
     super.key,
   });
 
@@ -49,6 +51,9 @@ class TategakiText extends StatefulWidget {
   /// スクロールが止まったとき、画面の読み始め側にある要素の位置を知らせる
   /// （全体のどこを読んでいるかの表示に使う）
   final ValueChanged<int>? onVisibleElementChanged;
+
+  /// 画面の上の場所から、そこに描かれている要素を求める窓口
+  final TategakiLocator? locator;
 
   @override
   State<TategakiText> createState() => _TategakiTextState();
@@ -84,6 +89,7 @@ class _TategakiTextState extends State<TategakiText> {
     super.initState();
     widget.controller?.addListener(_onControllerRequest);
     widget.controller?.attachPageHandler(_scrollByPage);
+    widget.locator?.attach(_elementAt);
     // 復元されたスクロール位置を、最初の描画後に知らせる
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reportVisibleElement();
@@ -119,6 +125,31 @@ class _TategakiTextState extends State<TategakiText> {
     return true;
   }
 
+  /// 画面全体での場所 [globalPosition] に描かれている要素の位置
+  ///
+  /// 列の上下の外は、その列の端の文字。列の無い所と、空の列は null。
+  int? _elementAt(Offset globalPosition) {
+    if (!mounted || !_scrollController.hasClients) return null;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final local = box.globalToLocal(globalPosition);
+    final position = _scrollController.position;
+    // 読み始めの端からの距離（縦書きは右から並べるが、左から並べる向きにも
+    // 合わせる）
+    final fromStart = position.axisDirection == AxisDirection.left
+        ? box.size.width - local.dx
+        : local.dx;
+    final engine = _currentEngine;
+    final index = TategakiLayout.columnIndexAt(
+      position.pixels + fromStart,
+      Iterable.generate(
+        engine.computedColumnCount,
+        (i) => engine.columnAt(i).width,
+      ),
+    );
+    return index == null ? null : engine.columnAt(index).elementAt(local.dy);
+  }
+
   /// 画面の読み始め側にある要素の位置を知らせる
   void _reportVisibleElement() {
     final callback = widget.onVisibleElementChanged;
@@ -147,6 +178,10 @@ class _TategakiTextState extends State<TategakiText> {
       widget.controller?.addListener(_onControllerRequest);
       widget.controller?.attachPageHandler(_scrollByPage);
     }
+    if (oldWidget.locator != widget.locator) {
+      oldWidget.locator?.detach(_elementAt);
+      widget.locator?.attach(_elementAt);
+    }
     final highlight = widget.highlight;
     if (widget.followHighlight &&
         highlight != null &&
@@ -161,6 +196,7 @@ class _TategakiTextState extends State<TategakiText> {
   void dispose() {
     widget.controller?.removeListener(_onControllerRequest);
     widget.controller?.attachPageHandler(null);
+    widget.locator?.detach(_elementAt);
     _scrollController.dispose();
     super.dispose();
   }

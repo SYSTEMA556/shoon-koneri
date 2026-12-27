@@ -14,6 +14,62 @@ class TategakiLayout {
   /// スペースは 0 とする（Q23: 軸の取り違えを修正）。
   static const double columnSpacing = 0;
 
+  /// ページの中での、各列の左端を返す（[pageWidth] はページの幅）
+  ///
+  /// 列は右から左へ並ぶ。中身がページより狭ければ、中央に寄せる。
+  /// 描くとき（`TategakiPainter`）と、場所から要素を求めるとき（[elementAt]）
+  /// の両方がこれを使う（別々に計算すると、ずれる元になる）。
+  static List<double> columnLefts(TategakiMetrics metrics, double pageWidth) {
+    // 中身の幅がページより狭ければ、左右に同じ余白を取る
+    final margin = (pageWidth - metrics.size.width) / 2;
+    // 右の端。中身のほうが広い場合（スクロール時など）は、ページの右の端
+    var right = pageWidth - (margin > 0 ? margin : 0);
+    final lefts = <double>[];
+    for (var i = 0; i < metrics.columns.length; i++) {
+      // 最初の列はスペースなし、2列目以降はスペースあり
+      final spacing = i == 0 ? 0.0 : columnSpacing;
+      final left = right - spacing - metrics.columns[i].width;
+      lefts.add(left);
+      right = left;
+    }
+    return lefts;
+  }
+
+  /// ページの中の場所 [point] に描かれる要素の位置
+  ///
+  /// 列の上下の外は、その列の端の文字として扱う。列の並びの左右の外と、
+  /// 空の列は null。
+  static int? elementAt(
+    TategakiMetrics metrics,
+    Offset point, {
+    required double pageWidth,
+  }) {
+    final columns = metrics.columns;
+    if (columns.isEmpty) return null;
+    final lefts = columnLefts(metrics, pageWidth);
+    if (point.dx >= lefts.first + columns.first.width) return null;
+    // 左の端が [point] より左にある、最初の（いちばん右の）列
+    final index = lefts.indexWhere((left) => point.dx >= left);
+    return index < 0 ? null : columns[index].elementAt(point.dy);
+  }
+
+  /// 読み始めの端から [distance] の所にある列の番号
+  ///
+  /// [widths] は、読み始めの側から順に並べた列の幅（列を必要なぶんだけ
+  /// 計算している表示でも使えるよう、要るところまでしか読まない）。
+  /// 読み始めの端より手前と、最後の列より先は null。
+  static int? columnIndexAt(double distance, Iterable<double> widths) {
+    if (distance < 0) return null;
+    var end = 0.0;
+    var index = 0;
+    for (final width in widths) {
+      end += width + columnSpacing;
+      if (distance < end) return index;
+      index++;
+    }
+    return null;
+  }
+
   /// 列リストの合計幅を計算する
   ///
   /// N列の場合、totalWidth = Σ(column.width) + columnSpacing × (N-1)

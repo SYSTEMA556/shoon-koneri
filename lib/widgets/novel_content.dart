@@ -171,6 +171,19 @@ class NovelContentBody extends HookWidget {
     final nav = navigation ?? ownNavigation
       ..tategakiElementCount = tategakiElements?.length ?? 0;
 
+    // 縦書きで、画面の上の場所から本文位置を求める。縦書きの部品が要素の番号を
+    // 答え（tategakiLocator）、それを本文位置に直して、話ごとの窓口に登録する。
+    // 横書きは、文字を並べる部品（NovelContentView）が自分で登録する
+    final tategakiLocator = useMemoized(TategakiLocator.new);
+    final isVertical = settingsData?.isVertical ?? false;
+    useEffect(() {
+      if (!isVertical || conversion == null) return null;
+      return nav.textLocator.attach((globalPosition) {
+        final element = tategakiLocator.elementAt(globalPosition);
+        return element == null ? null : conversion.bodyOffsetOf(element);
+      });
+    }, [nav, tategakiLocator, conversion, isVertical]);
+
     // 横書きの幅を変更すると折り返しが変わる。更新前の進捗を
     // 新しいスクロール範囲に移し、読みかけの位置から大きくずれないようにする。
     final isWindows = Theme.of(context).platform == TargetPlatform.windows;
@@ -285,6 +298,7 @@ class NovelContentBody extends HookWidget {
                         height: constraints.maxHeight,
                         preservePositionOnResize: isWindows,
                         highlight: tategakiHighlight,
+                        locator: tategakiLocator,
                         controller: nav.pageController,
                         onPageCountChanged: (count) =>
                             nav.pageCount.value = count,
@@ -314,6 +328,7 @@ class NovelContentBody extends HookWidget {
                             'novel_vertical_${workId}_$episode',
                           ),
                           highlight: tategakiHighlight,
+                          locator: tategakiLocator,
                           controller: nav.tategakiController,
                           onVisibleElementChanged: nav.onVisibleTategakiElement,
                           // 列の高さを上限までに抑える（上詰め）

@@ -112,6 +112,14 @@ class TategakiConversion {
     return (start: _firstAtOrAfter(start), end: _firstAtOrAfter(end));
   }
 
+  /// [elementIndex] 番目の要素が始まる本文位置（範囲の外なら null）。
+  ///
+  /// 画面でたたかれた要素を、本文位置に直すのに使う（[elementRange] の逆向き）。
+  int? bodyOffsetOf(int elementIndex) =>
+      elementIndex < 0 || elementIndex >= offsets.length
+      ? null
+      : offsets[elementIndex];
+
   // 開始位置が [offset] 以上になる最初の要素の番号
   int _firstAtOrAfter(int offset) {
     var low = 0;

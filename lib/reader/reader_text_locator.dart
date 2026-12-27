@@ -19,6 +19,9 @@ typedef BodyOffsetLookup = int? Function(Offset globalPosition);
 class ReaderTextLocator {
   BodyOffsetLookup? _lookup;
 
+  /// 本文を描く部品が、求め方を登録しているか。
+  bool get isAttached => _lookup != null;
+
   /// 画面全体での場所 [globalPosition] にある文字の、本文位置。
   ///
   /// 文字の無い所と、本文が画面に出ていないときは null。
