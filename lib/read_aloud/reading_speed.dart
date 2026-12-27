@@ -15,7 +15,7 @@ const maxReadingSpeed = 3.0;
 const readingSpeedStep = 0.05;
 
 /// 速さの目盛りの数（スライダー用）。
-final readingSpeedDivisions =
+final int readingSpeedDivisions =
     ((maxReadingSpeed - minReadingSpeed) / readingSpeedStep).round();
 
 /// [speed]（○倍）を範囲に収め、刻みにそろえる。
