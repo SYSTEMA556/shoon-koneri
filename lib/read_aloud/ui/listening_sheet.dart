@@ -154,7 +154,13 @@ class _PlayerState extends State<_Player> {
         backgroundColor: NoveltyStage.surface,
         builder: (sheetContext) => SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            // 数字を打つキーボードに隠れないよう、その分だけ持ち上げる
+            padding: EdgeInsets.fromLTRB(
+              24,
+              0,
+              24,
+              24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

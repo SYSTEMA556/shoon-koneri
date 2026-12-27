@@ -14,6 +14,7 @@ import 'package:novelty/koneri_secrets/koneri_sync.dart';
 import 'package:novelty/local_library/meta/kanji_reader.dart';
 import 'package:novelty/read_aloud/pronunciation/reading_dictionary.dart';
 import 'package:novelty/read_aloud/read_aloud_media.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
 import 'package:novelty/read_aloud/voicevox/voice_pace.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
@@ -43,6 +44,12 @@ Future<void> main() async {
     await VoiceCast.load();
   } on Object catch (error) {
     debugPrint('配役を読み込めませんでした: $error');
+  }
+
+  try {
+    await FastReading.load();
+  } on Object catch (error) {
+    debugPrint('速さの上限を読み込めませんでした: $error');
   }
 
   try {

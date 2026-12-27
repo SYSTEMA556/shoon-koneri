@@ -8,6 +8,7 @@ import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/read_aloud/ui/reading_dictionary_sheet.dart';
+import 'package:novelty/read_aloud/ui/speed_picker.dart';
 import 'package:novelty/read_aloud/voicevox/voice_pace.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';
@@ -449,13 +450,12 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
         ),
         ListTile(
           title: Text('速さ: ${readingSpeedLabel(settings.ttsRate * 2)}'),
-          subtitle: Slider(
-            value: snapReadingSpeed(settings.ttsRate * 2),
-            min: minReadingSpeed,
-            max: maxReadingSpeed,
-            divisions: readingSpeedDivisions,
-            label: readingSpeedLabel(settings.ttsRate * 2),
-            onChanged: (value) => save(rate: snapReadingSpeed(value) / 2),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SpeedPicker(
+              speed: settings.ttsRate * 2,
+              onChanged: (speed) => unawaited(save(rate: speed / 2)),
+            ),
           ),
         ),
         const VoicePaceTile(),
