@@ -221,6 +221,57 @@ void main() {
       expect(defaults.tapSlop, 18);
       expect(defaults.longPress, const Duration(milliseconds: 500));
     });
+
+    test('ダブルタップの既定は、0.3 秒以内・100 以内', () {
+      const defaults = ReaderTouchRules();
+      expect(defaults.doubleTapWindow, const Duration(milliseconds: 300));
+      expect(defaults.doubleTapSlop, 100);
+    });
+
+    test('タップは、動かさずに短くたたいたものだけ', () {
+      expect(rules.isTap(tap(center), canPin: true), isTrue);
+      // しきい値までの動きは、動かしていない扱い
+      expect(
+        rules.isTap(swipe(center, const Offset(8, 0)), canPin: true),
+        isTrue,
+      );
+      expect(
+        rules.isTap(swipe(center, const Offset(9, 0)), canPin: true),
+        isFalse,
+      );
+      // しおりになる長押しは、タップではない
+      expect(rules.isTap(tap(center, heldMs: 500), canPin: true), isFalse);
+      // 流れている本文を止めるためのタッチは、タップではない
+      expect(rules.isTap(tap(center, moving: true), canPin: true), isFalse);
+    });
+
+    test('しおりを使えない画面では、長く押してもタップ', () {
+      expect(rules.isTap(tap(center, heldMs: 500), canPin: false), isTrue);
+    });
+
+    test('タップと決めたものは、必ず触れた場所の操作になる', () {
+      // isTap と resolveReaderTouch が、同じ境目で分かれることを確かめる
+      final traces = [
+        tap(center),
+        tap(center, heldMs: 499),
+        tap(center, heldMs: 500),
+        tap(center, moving: true),
+        swipe(center, const Offset(8, 0)),
+        swipe(center, const Offset(9, 0)),
+        swipe(center, const Offset(80, 0)),
+      ];
+      for (final canPin in [true, false]) {
+        for (final trace in traces) {
+          final intent = resolve(trace, canPin: canPin);
+          expect(
+            rules.isTap(trace, canPin: canPin),
+            // ページボタンを使わないので、タップは必ずメニューになる
+            intent == ReaderIntent.menu,
+            reason: '$trace / canPin: $canPin → $intent',
+          );
+        }
+      }
+    });
   });
 
   group('reduceReaderChrome（操作バーの表示）', () {

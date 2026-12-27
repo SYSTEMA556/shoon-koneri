@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 
 /// 読み上げる1文。
 ///
@@ -32,6 +33,9 @@ class SpeechSegment {
 
   /// 読み上げる文字列（ルビは読み仮名に置き換え済み）。
   final String text;
+
+  /// この文の、本文位置の範囲（読んでいる箇所の色付けに渡す）。
+  BodyRange get range => BodyRange(start, end);
 
   @override
   bool operator ==(Object other) =>

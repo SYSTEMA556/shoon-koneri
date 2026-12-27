@@ -1,9 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_geometry.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:novelty/reader/line_length.dart';
 import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
@@ -28,8 +28,7 @@ class NovelContent extends HookConsumerWidget {
     this.revised,
     this.heading,
     this.navigation,
-    this.highlightStart,
-    this.highlightEnd,
+    this.highlight,
     super.key,
   });
 
@@ -51,11 +50,8 @@ class NovelContent extends HookConsumerWidget {
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）。
   final ReaderNavigation? navigation;
 
-  /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）。
-  final int? highlightStart;
-
-  /// 背景色を付ける範囲の終了（本文位置、含まない）。
-  final int? highlightEnd;
+  /// 背景色を付ける範囲（読み上げ中の文など。無ければ null）。
+  final BodyRange? highlight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,8 +75,7 @@ class NovelContent extends HookConsumerWidget {
       content: contentAsync,
       heading: heading,
       navigation: navigation,
-      highlightStart: highlightStart,
-      highlightEnd: highlightEnd,
+      highlight: highlight,
     );
   }
 }
@@ -98,8 +93,7 @@ class NovelContentBody extends HookWidget {
     required this.content,
     this.source,
     this.heading,
-    this.highlightStart,
-    this.highlightEnd,
+    this.highlight,
     this.navigation,
     super.key,
   });
@@ -129,11 +123,8 @@ class NovelContentBody extends HookWidget {
   /// 一緒に流れていく。
   final String? heading;
 
-  /// 背景色を付ける範囲の開始（本文位置。読み上げ中の文など）
-  final int? highlightStart;
-
-  /// 背景色を付ける範囲の終了（本文位置、含まない）
-  final int? highlightEnd;
+  /// 背景色を付ける範囲（読み上げ中の文など。無ければ null）
+  final BodyRange? highlight;
 
   /// 全体のどこにいるかの表示・シークバーでの移動（使わなければ null）
   final ReaderNavigation? navigation;
@@ -171,6 +162,19 @@ class NovelContentBody extends HookWidget {
     final nav = navigation ?? ownNavigation
       ..tategakiElementCount = tategakiElements?.length ?? 0;
 
+    // 縦書きで、画面の上の場所から本文位置を求める。縦書きの部品が要素の番号を
+    // 答え（tategakiLocator）、それを本文位置に直して、話ごとの窓口に登録する。
+    // 横書きは、文字を並べる部品（NovelContentView）が自分で登録する
+    final tategakiLocator = useMemoized(TategakiLocator.new);
+    final isVertical = settingsData?.isVertical ?? false;
+    useEffect(() {
+      if (!isVertical || conversion == null) return null;
+      return nav.textLocator.attach((globalPosition) {
+        final element = tategakiLocator.elementAt(globalPosition);
+        return element == null ? null : conversion.bodyOffsetOf(element);
+      });
+    }, [nav, tategakiLocator, conversion, isVertical]);
+
     // 横書きの幅を変更すると折り返しが変わる。更新前の進捗を
     // 新しいスクロール範囲に移し、読みかけの位置から大きくずれないようにする。
     final isWindows = Theme.of(context).platform == TargetPlatform.windows;
@@ -188,9 +192,11 @@ class NovelContentBody extends HookWidget {
         return null;
       }
       final position = nav.horizontalController.position;
-      if (position.maxScrollExtent <= 0) return null;
-      final fraction = (position.pixels / position.maxScrollExtent)
-          .clamp(0.0, 1.0);
+      final fraction = scrollFraction(
+        pixels: position.pixels,
+        max: position.maxScrollExtent,
+      );
+      if (fraction == null) return null;
       var cancelled = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!cancelled && context.mounted) {
@@ -206,14 +212,14 @@ class NovelContentBody extends HookWidget {
     final highlightColor = Theme.of(
       context,
     ).colorScheme.primaryContainer.withValues(alpha: 0.6);
-    final hlStart = highlightStart;
-    final hlEnd = highlightEnd;
+    final range = highlight;
     TategakiHighlight? tategakiHighlight;
-    if (conversion != null && hlStart != null && hlEnd != null) {
-      final range = conversion.elementRange(hlStart, hlEnd);
+    if (conversion != null && range != null) {
+      // 縦書きは、要素の番号の範囲に直して渡す
+      final elements = conversion.elementRange(range);
       tategakiHighlight = TategakiHighlight(
-        start: range.start,
-        end: range.end,
+        start: elements.start,
+        end: elements.end,
         color: highlightColor,
       );
     }
@@ -230,19 +236,16 @@ class NovelContentBody extends HookWidget {
               height: settingsData.lineHeight,
             );
 
-            // システムジェスチャーエリアを考慮したパディング計算
-            // SafeAreaが既にpaddingを適用し、その上にsystemGestureInsetsを追加
-            // デスクトップ環境ではsystemGestureInsetsが0なので、最低16pxを確保
+            // まわりの余白は、端末の操作の領域（戻る・ホーム）を避けて決める
+            // （計算は body_geometry.dart。デスクトップでは領域が 0 なので、
+            // 最低限の余白だけになる）
             final systemGestureInsets = MediaQuery.of(
               context,
             ).systemGestureInsets;
 
             // 縦書きモード用（横スクロール）: 左右端のバックジェスチャー領域を確保
-            final verticalModePadding = EdgeInsets.only(
-              left: math.max(16, systemGestureInsets.left),
-              right: math.max(16, systemGestureInsets.right),
-              top: 16,
-              bottom: 16,
+            final verticalModePadding = verticalBodyPadding(
+              systemGestureInsets,
             );
 
             // 1行の長さの上限（設定で制限している場合のみ）
@@ -253,10 +256,8 @@ class NovelContentBody extends HookWidget {
 
             // 横書きモード用（縦スクロール）: 下端のホームジェスチャー領域を確保
             // 上の余白は、スクロールする中身の先頭に入れる（下の Column）
-            final horizontalModePadding = EdgeInsets.only(
-              left: 16,
-              right: 16,
-              bottom: math.max(16, systemGestureInsets.bottom),
+            final horizontalModePadding = horizontalBodyPadding(
+              systemGestureInsets,
             );
 
             if (settingsData.isVertical) {
@@ -265,13 +266,6 @@ class NovelContentBody extends HookWidget {
               if (settingsData.isPageFlip) {
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    // 列の高さを上限までに抑え、余りは下の余白にする
-                    // （ページ全体はめくり操作を受け付けたままにするため、
-                    // 領域は縮めずに余白で調整する）
-                    final available =
-                        constraints.maxHeight - verticalModePadding.vertical;
-                    final extra =
-                        available - clampLineExtent(available, lineLimit);
                     return DefaultTextStyle(
                       style: textStyle,
                       child: TategakiTextPaged(
@@ -283,11 +277,17 @@ class NovelContentBody extends HookWidget {
                         height: constraints.maxHeight,
                         preservePositionOnResize: isWindows,
                         highlight: tategakiHighlight,
+                        locator: tategakiLocator,
                         controller: nav.pageController,
                         onPageCountChanged: (count) =>
                             nav.pageCount.value = count,
-                        padding: verticalModePadding.copyWith(
-                          bottom: verticalModePadding.bottom + extra,
+                        // 列の高さを上限までに抑え、余りは下の余白にする
+                        // （ページ全体はめくり操作を受け付けたままにするため、
+                        // 領域は縮めずに余白で調整する）
+                        padding: pagedBodyPadding(
+                          verticalModePadding,
+                          viewHeight: constraints.maxHeight,
+                          lineLimit: lineLimit,
                         ),
                       ),
                     );
@@ -312,6 +312,7 @@ class NovelContentBody extends HookWidget {
                             'novel_vertical_${workId}_$episode',
                           ),
                           highlight: tategakiHighlight,
+                          locator: tategakiLocator,
                           controller: nav.tategakiController,
                           onVisibleElementChanged: nav.onVisibleTategakiElement,
                           // 列の高さを上限までに抑える（上詰め）
@@ -364,9 +365,10 @@ class NovelContentBody extends HookWidget {
                             child: NovelContentView(
                               elements: contentData,
                               isRubyEnabled: settingsData.isRubyEnabled,
-                              highlightStart: highlightStart,
-                              highlightEnd: highlightEnd,
-                              highlightColor: highlightColor,
+                              highlight: range == null
+                                  ? null
+                                  : BodyHighlight(range, highlightColor),
+                              locator: nav.textLocator,
                             ),
                           ),
                         ),

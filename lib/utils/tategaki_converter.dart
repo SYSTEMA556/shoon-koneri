@@ -1,4 +1,5 @@
 import 'package:narou_parser/narou_parser.dart';
+import 'package:novelty/reader/body_range.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// NovelContentElementからTategakiElementへの変換ユーティリティ
@@ -107,10 +108,21 @@ class TategakiConversion {
   /// 各要素の開始位置（本文位置）。[elements] と同じ長さ。
   final List<int> offsets;
 
-  /// 本文位置の範囲 [start, end) にかかる要素の範囲を返す。
-  ({int start, int end}) elementRange(int start, int end) {
-    return (start: _firstAtOrAfter(start), end: _firstAtOrAfter(end));
+  /// 本文位置の範囲 [range] にかかる要素の範囲を返す。
+  ({int start, int end}) elementRange(BodyRange range) {
+    return (
+      start: _firstAtOrAfter(range.start),
+      end: _firstAtOrAfter(range.end),
+    );
   }
+
+  /// [elementIndex] 番目の要素が始まる本文位置（範囲の外なら null）。
+  ///
+  /// 画面でたたかれた要素を、本文位置に直すのに使う（[elementRange] の逆向き）。
+  int? bodyOffsetOf(int elementIndex) =>
+      elementIndex < 0 || elementIndex >= offsets.length
+      ? null
+      : offsets[elementIndex];
 
   // 開始位置が [offset] 以上になる最初の要素の番号
   int _firstAtOrAfter(int offset) {

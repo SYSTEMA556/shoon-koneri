@@ -109,6 +109,7 @@ class TouchEventRecognizer extends OneSequenceGestureRecognizer {
 /// 読書画面の本文の上に置く、指の受け口。
 ///
 /// タップ・長押し・ページ送りの動きを [ReaderIntent] にして [onIntent] へ渡す。
+/// 続けて2回たたいたもの（ダブルタップ）は、[onDoubleTap] へ場所を渡す。
 /// 中のスクロールやボタンが受け取った指は、ここでは何もしない。
 /// ページボタンの目印（設定で濃さを 0 にすると非表示）もここで描く。
 class ReaderTouchSurface extends StatefulWidget {
@@ -120,6 +121,7 @@ class ReaderTouchSurface extends StatefulWidget {
     this.zones,
     this.guideOpacity = 0,
     this.canPin = true,
+    this.onDoubleTap,
     super.key,
   });
 
@@ -137,6 +139,13 @@ class ReaderTouchSurface extends StatefulWidget {
 
   /// 操作が決まったときに呼ぶ（[ReaderIntent.none] では呼ばない）。
   final ValueChanged<ReaderIntent> onIntent;
+
+  /// 続けて2回たたかれたときに、2回目に触れた場所（画面全体での位置）を
+  /// 渡して呼ぶ。そのタップは [onIntent] へは渡さない。
+  ///
+  /// null なら見分けない。渡している間は、2回目を待つぶん、1回のタップが
+  /// [onIntent] へ渡るのが遅れる（動かす操作と長押しは遅れない）。
+  final ValueChanged<Offset>? onDoubleTap;
 
   /// 本文。
   final Widget child;
@@ -161,6 +170,9 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
   // 長押しの合図までの待ち（頼まれて始め、頼まれてやめる）
   Timer? _longPressTimer;
 
+  // 2回目のタップの待ち（頼まれて始め、頼まれてやめる）
+  Timer? _doubleTapTimer;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -174,6 +186,7 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
   @override
   void dispose() {
     _longPressTimer?.cancel();
+    _doubleTapTimer?.cancel();
     _recognizer
       ..onEvent = null
       ..dispose();
@@ -188,6 +201,7 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
       event,
       rules: _rules,
       canPin: widget.canPin,
+      doubleTap: widget.onDoubleTap != null,
     );
     _session = step.session;
     step.effects.forEach(_perform);
@@ -215,7 +229,25 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
         _report(trace);
       case SettleAfterDispatch():
         scheduleMicrotask(() => _dispatch(const DispatchSettled()));
+      case ArmDoubleTap(:final after):
+        _doubleTapTimer?.cancel();
+        _doubleTapTimer = Timer(
+          after,
+          () => _dispatch(const DoubleTapWindowElapsed()),
+        );
+      case DisarmDoubleTap():
+        _doubleTapTimer?.cancel();
+        _doubleTapTimer = null;
+      case ReportDoubleTap(:final trace):
+        _reportDoubleTap(trace);
     }
+  }
+
+  // 続けて2回たたかれた場所を、画面全体での位置にして知らせる
+  void _reportDoubleTap(TouchTrace trace) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached) return;
+    widget.onDoubleTap?.call(box.localToGlobal(trace.down));
   }
 
   // 誰にも受け取られなかった指の記録を、操作にして知らせる

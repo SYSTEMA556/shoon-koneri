@@ -8,7 +8,9 @@ import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:novelty/reader/body_geometry.dart';
 import 'package:novelty/reader/page_turn.dart';
+import 'package:novelty/reader/reader_text_locator.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// 読書画面で、ページや話を送るときの動きの長さと緩急。
@@ -47,6 +49,12 @@ class ReaderNavigation {
 
   /// 横書き用。
   final ScrollController horizontalController = ScrollController();
+
+  /// 画面の上の場所から、そこにある文字の本文位置を求める窓口。
+  ///
+  /// 求め方は、本文を描く部品が表示の形に合わせて登録する
+  /// （本文をたたいて読み上げを移すときに使う）。
+  final ReaderTextLocator textLocator = ReaderTextLocator();
 
   /// 今のページ（0始まり。ページ送りのときだけ使う）。
   final ValueNotifier<int> currentPage = ValueNotifier(0);
@@ -105,8 +113,13 @@ class ReaderNavigation {
   void _onHorizontalScroll() {
     if (!horizontalController.hasClients) return;
     final position = horizontalController.position;
-    final max = position.maxScrollExtent;
-    progress.value = max <= 0 ? 1 : (position.pixels / max).clamp(0, 1);
+    // 動ける範囲が無い（1画面に収まる）本文は、読み終わりとして扱う
+    progress.value =
+        scrollFraction(
+          pixels: position.pixels,
+          max: position.maxScrollExtent,
+        ) ??
+        1;
   }
 
   /// 縦書きスクロールで、画面の読み始め側の要素が変わったときに呼ぶ。

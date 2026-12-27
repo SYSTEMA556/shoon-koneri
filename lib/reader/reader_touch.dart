@@ -99,13 +99,15 @@ ReaderChrome reduceReaderChrome(ReaderChrome chrome, ReaderIntent intent) =>
       ReaderIntent.pin => chrome,
     };
 
-/// タップ・長押しとみなす境目。
+/// タップ・長押し・ダブルタップとみなす境目。
 @immutable
 class ReaderTouchRules {
   /// コンストラクタ。
   const ReaderTouchRules({
     this.tapSlop = 18,
     this.longPress = const Duration(milliseconds: 500),
+    this.doubleTapWindow = const Duration(milliseconds: 300),
+    this.doubleTapSlop = 100,
   });
 
   /// ここまでの動きは「動かしていない」とみなす距離。
@@ -116,9 +118,32 @@ class ReaderTouchRules {
   /// これ以上動かさずに押していたら長押し。
   final Duration longPress;
 
+  /// タップのあと、2回目のタップが始まるのを待つ時間。
+  ///
+  /// 既定は、Flutter の標準のダブルタップの見分け方と同じ値。
+  final Duration doubleTapWindow;
+
+  /// 1回目を離した場所から、ここまでの距離に触れたら2回目とみなす。
+  ///
+  /// 既定は、Flutter の標準のダブルタップの見分け方と同じ値。
+  final double doubleTapSlop;
+
   /// 動かさずに [held] だけ押していれば、長押し。
   bool isLongPress({required double travel, required Duration held}) =>
       travel <= tapSlop && held >= longPress;
+
+  /// [trace] が、動かさずに短くたたいただけのもの（タップ）か。
+  ///
+  /// 流れている本文を止めるためのタッチと、しおりになる長押し
+  /// （[canPin] のときだけ）は、タップではない。
+  bool isTap(TouchTrace trace, {required bool canPin}) =>
+      !trace.contentWasMoving &&
+      trace.travel <= tapSlop &&
+      !(canPin && isLongPress(travel: trace.travel, held: trace.held));
+
+  /// 1回目を [first] で離したあと、[second] に触れたら、2回目とみなすか。
+  bool isNearForDoubleTap(Offset first, Offset second) =>
+      (second - first).distance <= doubleTapSlop;
 }
 
 /// [trace] が読書画面の何の操作かを決める。
@@ -127,8 +152,12 @@ class ReaderTouchRules {
 /// しおりを挟めない画面では [canPin] を false にする（長押しもタップになる）。
 ///
 /// 1. 動いている本文を止めるためのタッチは、何もしない。
-/// 2. 動かしていなければ、長押しはしおり、それ以外は触れた場所の操作。
-/// 3. 動かしていれば、動いた向きのページ送り（[swipeIntent]）。
+/// 2. タップ（[ReaderTouchRules.isTap]）は、触れた場所の操作。
+/// 3. 動かさない長押しは、しおり。
+/// 4. 動かしていれば、動いた向きのページ送り（[swipeIntent]）。
+///
+/// 続けて2回たたいたもの（ダブルタップ）は、ここへ来る前に
+/// `reader_touch_session.dart` が見分けて、別に渡す。
 ReaderIntent resolveReaderTouch(
   TouchTrace trace, {
   required Size size,
@@ -139,10 +168,7 @@ ReaderIntent resolveReaderTouch(
 }) {
   if (trace.contentWasMoving) return ReaderIntent.none;
 
-  if (trace.travel <= rules.tapSlop) {
-    if (canPin && rules.isLongPress(travel: trace.travel, held: trace.held)) {
-      return ReaderIntent.pin;
-    }
+  if (rules.isTap(trace, canPin: canPin)) {
     final action =
         zones?.actionAt(trace.down, size, isVertical: isVertical) ??
         TapAction.menu;
@@ -152,6 +178,8 @@ ReaderIntent resolveReaderTouch(
       TapAction.previous => ReaderIntent.previous,
     };
   }
+  // 動かしていないのにタップでないのは、長押しだけ
+  if (trace.travel <= rules.tapSlop) return ReaderIntent.pin;
 
   return swipeIntent(trace.delta, isVertical: isVertical, slop: rules.tapSlop);
 }

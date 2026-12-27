@@ -252,8 +252,16 @@ class NovelPage extends HookConsumerWidget {
           final elements = await loadEpisode(ep);
           if (elements == null) return;
           final heading = await headingOf(ep);
-          // 古い読み上げを先に止める（端末の音声合成は1つを共有するため）
-          readAloud.value?.dispose();
+          // 古い読み上げを先に止める（端末の音声合成は1つを共有するため）。
+          // 再生中の画面で変えた速さは「この作品を読んでいる間」のものなので、
+          // 読んでいる途中で話を替えたとき・読み終えて次の話へ進むときは引き継ぐ
+          // （自分で読み上げを終えたあとは、ふだんの速さに戻す）
+          final previous = readAloud.value;
+          final carriedSpeed =
+              previous != null && (previous.isActive || previous.finished)
+              ? previous.speed
+              : null;
+          previous?.dispose();
           final document = SpeechDocument.fromElements(elements);
           final pacer = RequestPacer(const Duration(seconds: 1));
           final controller = ReadAloudController(
@@ -284,6 +292,7 @@ class NovelPage extends HookConsumerWidget {
             },
           );
           applyReadAloudSettings(controller, settingsValue);
+          if (carriedSpeed != null) controller.changeSpeed(carriedSpeed);
           readAloud.value = controller;
           readingEpisode.value = ep;
           if (document.segments.isEmpty) {
@@ -438,6 +447,27 @@ class NovelPage extends HookConsumerWidget {
           );
         }
 
+        // 読み上げ中に本文を続けて2回たたいたら、たたいた文から読み上げる。
+        // 文字の無い所（本文の外、空の行）なら、何もしない
+        void readAloudFrom(Offset globalPosition) {
+          final ep = currentEpisode.value;
+          final offset = navigationFor(
+            ep,
+          ).textLocator.bodyOffsetAt(globalPosition);
+          if (offset == null) return;
+          final controller = readAloud.value;
+          if (controller != null && readingEpisode.value == ep) {
+            unawaited(
+              controller.playFrom(controller.document.segmentIndexAt(offset)),
+            );
+          } else {
+            // 読み上げている話とは別の話を見ている: その話に切り替えて読む
+            unawaited(
+              startReading(ep, (document) => document.segmentIndexAt(offset)),
+            );
+          }
+        }
+
         // 本文の上の指の操作を実行する（何の操作かは reader_touch.dart が決める）
         void onReaderIntent(ReaderIntent intent, AppSettings appSettings) {
           // 表示の状態は、決まりに任せる
@@ -531,6 +561,9 @@ class NovelPage extends HookConsumerWidget {
                 zones: settings.tapZoneConfig,
                 guideOpacity: settings.tapZoneGuideOpacity / 100,
                 onIntent: (intent) => onReaderIntent(intent, settings),
+                // 読み上げ中（一時停止中を含む）だけ、続けて2回のタップを
+                // 見分ける（見分ける間は、1回のタップが働くのが少し遅れる）
+                onDoubleTap: isReading ? readAloudFrom : null,
                 child: Stack(
                   children: [
                     ReaderContentInsets(
@@ -588,10 +621,7 @@ class NovelPage extends HookConsumerWidget {
                                 ),
                                 navigation: navigationFor(episodeNum),
                                 // 読み上げ中の話にだけ、読んでいる文の色を付ける
-                                highlightStart: reading
-                                    ? speaking?.start
-                                    : null,
-                                highlightEnd: reading ? speaking?.end : null,
+                                highlight: reading ? speaking?.range : null,
                               ),
                             ),
                           );

@@ -288,4 +288,54 @@ void main() {
       expect(step(navigation, -1), isFalse);
     });
   });
+
+  group('ReaderNavigation.progress（横書きの進み具合）', () {
+    testWidgets('動ける範囲（0〜900）の中での割合になる', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 500);
+      addTearDown(tester.view.reset);
+      final navigation = ReaderNavigation();
+      addTearDown(navigation.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SingleChildScrollView(
+            controller: navigation.horizontalController,
+            child: const SizedBox(height: 1400, width: 400),
+          ),
+        ),
+      );
+
+      navigation.horizontalController.jumpTo(225);
+      expect(navigation.progress.value, 0.25);
+
+      navigation.horizontalController.jumpTo(900);
+      expect(navigation.progress.value, 1);
+    });
+
+    testWidgets('1画面に収まる（動ける範囲が無い）本文は、読み終わりとして扱う', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 500);
+      addTearDown(tester.view.reset);
+      final navigation = ReaderNavigation();
+      addTearDown(navigation.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SingleChildScrollView(
+            controller: navigation.horizontalController,
+            child: const SizedBox(height: 300, width: 400),
+          ),
+        ),
+      );
+      expect(navigation.horizontalController.position.maxScrollExtent, 0);
+      expect(navigation.progress.value, 0);
+
+      // 位置が動いた知らせが来たとき（端を越えて引っ張ったときなど）
+      navigation.horizontalController.jumpTo(10);
+      expect(navigation.progress.value, 1);
+      await tester.pumpAndSettle();
+      expect(navigation.progress.value, 1);
+    });
+  });
 }
