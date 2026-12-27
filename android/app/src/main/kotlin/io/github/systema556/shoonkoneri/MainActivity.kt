@@ -1,4 +1,4 @@
-package moe.l4ph.novelty
+package io.github.systema556.shoonkoneri
 
 import android.content.Intent
 import android.net.Uri
@@ -101,8 +101,8 @@ class MainActivity : AudioServiceActivity() {
     private var shareChannel: MethodChannel? = null
 
     companion object {
-        const val EXTRA_SHARED_TEXT = "moe.l4ph.novelty.SHARED_TEXT"
-        const val EXTRA_SHARED_IMAGE = "moe.l4ph.novelty.SHARED_IMAGE"
+        const val EXTRA_SHARED_TEXT = "io.github.systema556.shoonkoneri.SHARED_TEXT"
+        const val EXTRA_SHARED_IMAGE = "io.github.systema556.shoonkoneri.SHARED_IMAGE"
         private const val SHARE_CHANNEL = "novelty/share"
         private const val COVERS_CHANNEL = "novelty/covers"
         private const val REQUEST_COVER = 7301

@@ -1,4 +1,4 @@
-//! Kotlin（moe.l4ph.novelty.Kanalizer）と、Windows 版の Dart（FFI）から呼ぶ入口。
+//! Kotlin（io.github.systema556.shoonkoneri.Kanalizer）と、Windows 版の Dart（FFI）から呼ぶ入口。
 //!
 //! 英単語（a〜z だけ）を受け取り、推測したカタカナの読みを返す。
 //! 推測が最後まで終わらなかったとき・失敗したときは空文字を返し、
@@ -26,7 +26,7 @@ fn convert_one(word: &str) -> String {
 
 /// 単語の配列をまとめて変換する（呼び出しの往復を減らすため）。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_moe_l4ph_novelty_Kanalizer_convertAll<'local>(
+pub extern "system" fn Java_io_github_systema556_shoonkoneri_Kanalizer_convertAll<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     words: JObjectArray<'local>,
