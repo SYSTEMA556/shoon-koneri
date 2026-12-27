@@ -86,9 +86,10 @@ lib/
 | 索引 | `local_library/data/shelf_index.dart` | 連続再生で1冊だけ引くための SQLite 索引（`works.json` から作り直せる） | SQLite・Isolate |
 | 状態機械 | `read_aloud/read_aloud_controller.dart` | 再生・一時停止・移動、先読み、世代管理 | 静的フック経由のみ |
 | 純粋ロジック | `read_aloud/read_aloud_remote.dart` | ボタン・割り込みを操作に置き換える規則 | なし |
-| 純粋ロジック | `reader/reader_touch.dart`・`reader_touch_session.dart`・`page_turn.dart` | 読書画面の指の操作とページ移動の決まり。状態は不変の値で持ち、`(状態, 出来事) → (新しい状態, 頼みごと)` を返す関数（`reduceTouch`・`reducePageTurn`・`reduceReaderChrome`）だけが書き換える | なし |
+| 純粋ロジック | `reader/reader_touch.dart`・`reader_touch_session.dart`・`page_turn.dart` | 読書画面の指の操作とページ移動の決まり。状態は不変の値で持ち、`(状態, 出来事) → (新しい状態, 頼みごと)` を返す関数（`reduceTouch`・`reducePageTurn`・`reduceReaderChrome`）だけが書き換える。続けて2回のタップ（ダブルタップ）の見分けも `reduceTouch` が決める（1回目を覚えて2回目を待ち、来なければ1回のタップとして渡す） | なし |
 | 純粋ロジック | `reader/episode_slots.dart` | Web 小説の話の番号と、話を並べる枠の対応（第1話が 0 番で固定。話を送っても同じ話は同じ枠にある） | なし |
 | 受け口 | `reader/reader_touch_surface.dart`・`reader_navigation.dart` | 起きたこと（指・スクロール・移動の終わり）を出来事にして上の関数へ渡し、返ってきた頼みごと（振動・待ち・ページを動かす）を実行する。判断はしない | 振動（長押しの合図） |
+| 受け口 | `reader/reader_text_locator.dart` | 画面の上の場所から、そこにある文字の本文位置を求める窓口（読み上げ中に本文を2回たたいて、その文へ読み上げを移すのに使う）。求め方は表示の形ごとに違うので、本文を描く部品が登録する。横書きは `widgets/novel_content_view.dart` の `SpanOffsets`（並べた文字の位置と本文位置の対応）、縦書きは `packages/tategaki` の `TategakiLocator` と `TategakiLayout` の並びの計算（描く側と共用） | なし |
 | 純粋ロジック | `reader/reader_insets.dart` | 読書画面が覚えておく端末の余白。本文の余白（端末のバーが隠れているときの余白。減る向きにだけ変える）と、操作バーの余白（端末のバーが取っている所。増える向きにだけ変える）。画面の大きさが変わったら覚え直す。操作バーが本文に重なる高さ（`controlsOverlap`）もここで求める | なし |
 | 画面の枠 | `reader/reader_frame.dart` | 読書画面の置き方と、端末の余白の避け方。読んでいる間は本文が画面いっぱいを使い、操作を出している間だけ、操作バーと位置バーを本文に重ねて出す（位置バーは端末のナビゲーションバーのすぐ上。操作バーは上の端から、位置バーは下の端から滑り出る）。本文には `reader_insets.dart` の本文の余白だけを見せるので、端末のバーが出入りしても本文は動かない。操作バーが本文に重なる高さは `ReaderOverlap` で本文へ知らせ、横書きの本文は話の先頭にそのぶんの余白を入れ、そこに話の題を出す。2つの読書画面が同じ枠を使う | なし |
 | 端末連携 | `reader/reader_system_bars.dart` | 読んでいる間（操作バーを出していない間）、端末のバー（状態バー・ナビゲーションバー）を隠す。操作バーを出すと、端末のバーも一緒に出る。状態は「出している」「隠している」の2つで、切り替わるときだけ端末へ頼む（隠したい画面が1つでもある間は隠したまま。決まりは `reduceSystemBars`） | SystemChrome |
