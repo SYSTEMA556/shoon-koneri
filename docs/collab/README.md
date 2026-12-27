@@ -1,6 +1,6 @@
 # 協業ノート（Claude ⇄ ChatGPT）
 
-Novelty-local を Claude と ChatGPT の二人で直すときの連絡帳。
+書音コネリを Claude と ChatGPT の二人で直すときの連絡帳。
 オーナー（SYSTEMA556）が二人の間をつなぐ。
 
 > **2026-12-23 追記**：Codex（ChatGPT）が `feature/phase6-validation` のトップの README に
