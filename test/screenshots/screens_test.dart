@@ -656,6 +656,32 @@ void main() {
     );
   });
 
+  for (final (name, size, scale) in const [
+    ('69_speed_sheet', Size(393, 852), 1.0),
+    ('70_speed_sheet_large_text', Size(320, 640), 2.0),
+  ]) {
+    screen('読む速さ $name', (tester) async {
+      final controller = _listeningController();
+      addTearDown(controller.dispose);
+      await shoot(
+        tester,
+        name,
+        _PlayerHost(controller: controller),
+        logicalSize: size,
+        textScale: scale,
+        then: (t) async {
+          await t.tap(find.text('開く'));
+          await t.pumpAndSettle();
+          await t.ensureVisible(find.byTooltip('読む速さ'));
+          await t.pumpAndSettle();
+          await t.tap(find.byTooltip('読む速さ'));
+          await t.pumpAndSettle();
+          expect(find.byKey(const ValueKey('reading-speed')), findsOneWidget);
+        },
+      );
+    });
+  }
+
   screen('再生中の画面（文字を大きくしたとき）', (tester) async {
     final controller = _listeningController();
     addTearDown(controller.dispose);
