@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/read_aloud/ui/reading_dictionary_sheet.dart';
+import 'package:novelty/read_aloud/voicevox/voice_pace.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';
 import 'package:novelty/reader/line_length.dart';
@@ -446,15 +448,17 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
           ),
         ),
         ListTile(
-          title: Text('速さ: ${(settings.ttsRate * 2).toStringAsFixed(1)} 倍'),
+          title: Text('速さ: ${readingSpeedLabel(settings.ttsRate * 2)}'),
           subtitle: Slider(
-            value: settings.ttsRate.clamp(0.1, 1.0),
-            min: 0.1,
-            divisions: 18,
-            label: '${(settings.ttsRate * 2).toStringAsFixed(1)} 倍',
-            onChanged: (value) => save(rate: value),
+            value: snapReadingSpeed(settings.ttsRate * 2),
+            min: minReadingSpeed,
+            max: maxReadingSpeed,
+            divisions: readingSpeedDivisions,
+            label: readingSpeedLabel(settings.ttsRate * 2),
+            onChanged: (value) => save(rate: snapReadingSpeed(value) / 2),
           ),
         ),
+        const VoicePaceTile(),
         ListTile(
           title: Text('声の高さ: ${settings.ttsPitch.toStringAsFixed(1)}'),
           subtitle: Slider(

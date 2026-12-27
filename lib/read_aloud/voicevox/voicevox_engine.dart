@@ -13,7 +13,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:novelty/read_aloud/pronunciation/english_reading.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
+import 'package:novelty/read_aloud/voicevox/voice_pace.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_catalog.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_character.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';
@@ -40,6 +42,7 @@ class VoicevoxRequest {
   ///
   /// 端末の音声合成の値（速さ 0.5 が標準、高さ 1.0 が標準）を
   /// VOICEVOX の値（速さ 1.0 が標準、高さ 0.0 が標準で ±0.15 程度）に直す。
+  /// 速さには、声ごとの補正（[VoicePace]）を掛ける。
   factory VoicevoxRequest.of(
     String text,
     SpeechProsody prosody,
@@ -51,7 +54,12 @@ class VoicevoxRequest {
     return VoicevoxRequest(
       text: text,
       styleId: character.styleFor(direction, installed: installed),
-      speed: round((prosody.rate * 2).clamp(0.5, 2.0)),
+      speed: round(
+        (prosody.rate * 2 * VoicePace.factorOf(character.id)).clamp(
+          0.5,
+          maxReadingSpeed,
+        ),
+      ),
       pitch: round(((prosody.pitch - 1) * 0.3).clamp(-0.15, 0.15)),
       intonation: round(prosody.intonation.clamp(0.0, 2.0)),
       volume: round((prosody.volume * 1.2).clamp(0.1, 2.0)),

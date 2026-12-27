@@ -6,6 +6,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 
 /// 文の役割（誰が・どう話しているか）。
@@ -88,7 +89,7 @@ class SpeechProsody {
     this.intonation = 1,
   });
 
-  /// 速さ（0.1〜1.0。0.5 が標準）。
+  /// 速さ（0.5 が標準。範囲は reading_speed.dart）。
   final double rate;
 
   /// 声の高さ（0.5〜2.0。1.0 が標準）。
@@ -163,10 +164,9 @@ class SpeechDirection {
     final roleVolume = role == SpeechRole.thought ? 0.8 : 1.0;
 
     return SpeechProsody(
-      rate: (baseRate *
-              scale(roleRate, 1) *
-              scale(emotion.rate, intensity))
-          .clamp(0.1, 1.0),
+      rate: clampSpeechRate(
+        baseRate * scale(roleRate, 1) * scale(emotion.rate, intensity),
+      ),
       pitch: (basePitch *
               scale(rolePitch, 1) *
               scale(emotion.pitch, intensity))
