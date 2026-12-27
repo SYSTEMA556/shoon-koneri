@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/reader/body_range.dart';
+import 'package:novelty/reader/horizontal_body.dart';
 import 'package:novelty/reader/reader_text_locator.dart';
 import 'package:novelty/widgets/kenten_text_widget.dart';
 import 'package:novelty/widgets/ruby_text_widget.dart';
@@ -65,20 +66,31 @@ class NovelContentView extends HookWidget {
       [defaultStyle.fontSize, isRubyEnabled],
     );
 
-    // span生成処理をメモ化してelementsが変更された時のみ再計算
-    final layout = useMemoized(
-      () => layoutSpans(
+    // 本文を、並べるものの列に直す（計算は horizontal_body.dart）。
+    // 本文・ルビの設定・色を付ける範囲が変わったときだけ、やり直す
+    final range = highlight?.range;
+    final pieces = useMemoized(
+      () => layoutHorizontalBody(
         elements,
-        defaultStyle,
         isRubyEnabled: isRubyEnabled,
-        highlight: highlight,
+        highlight: range,
+      ),
+      [elements, isRubyEnabled, range],
+    );
+    // 並べるもの1つを、部品1つに直す
+    final highlightColor = highlight?.color;
+    final spans = useMemoized(
+      () => _spansOf(
+        pieces,
+        defaultStyle,
+        highlightColor: highlightColor,
         anchorKey: anchorKey,
       ),
-      [elements, defaultStyle, isRubyEnabled, highlight],
+      [pieces, defaultStyle, highlightColor],
     );
 
     // たたいた場所の文字の本文位置の求め方を、窓口に登録する
-    final offsets = layout.offsets;
+    final offsets = useMemoized(() => SpanOffsets.of(pieces), [pieces]);
     useEffect(
       () => locator?.attach(
         (globalPosition) => _bodyOffsetAt(textKey, offsets, globalPosition),
@@ -91,7 +103,7 @@ class NovelContentView extends HookWidget {
       strutStyle: strutStyle,
       text: TextSpan(
         style: defaultStyle,
-        children: layout.spans,
+        children: spans,
       ),
     );
   }
@@ -113,14 +125,8 @@ class NovelContentView extends HookWidget {
     }
     final local = paragraph.globalToLocal(globalPosition);
     if (local.dy < 0 || local.dy >= paragraph.size.height) return null;
-    if (offsets.length == 0) return null;
-    // 返ってくるのは文字と文字の間の位置。文字の右半分をたたくと、
-    // 「次の位置・手前寄り」が返るので、手前の文字に直す
-    final caret = paragraph.getPositionForOffset(local);
-    final index = caret.affinity == TextAffinity.upstream
-        ? caret.offset - 1
-        : caret.offset;
-    return offsets.bodyOffsetAt(index.clamp(0, offsets.length - 1));
+    // 返ってくるのは文字と文字の間の位置。どの文字かは、対応の側が決める
+    return offsets.bodyOffsetAtCaret(paragraph.getPositionForOffset(local));
   }
 
   /// 目印が画面外なら、画面の上から2割の位置に来るようスクロールする。
@@ -157,229 +163,68 @@ class NovelContentView extends HookWidget {
   /// 小説のコンテンツ要素から`InlineSpan`のリストを生成するヘルパーメソッド。
   ///
   /// [highlight] を指定すると、その範囲に背景色を付け、範囲の先頭に
-  /// [anchorKey] の目印を置く。
+  /// [anchorKey] の目印を置く。並べ方そのものは `layoutHorizontalBody` が決め、
+  /// ここでは並べるもの1つを部品1つに直すだけ。
   static List<InlineSpan> buildSpans(
     List<NovelContentElement> elements,
     TextStyle style, {
     bool isRubyEnabled = true,
     BodyHighlight? highlight,
     Key? anchorKey,
-  }) => layoutSpans(
-    elements,
+  }) => _spansOf(
+    layoutHorizontalBody(
+      elements,
+      isRubyEnabled: isRubyEnabled,
+      highlight: highlight?.range,
+      anchored: anchorKey != null,
+    ),
     style,
-    isRubyEnabled: isRubyEnabled,
-    highlight: highlight,
+    highlightColor: highlight?.color,
     anchorKey: anchorKey,
-  ).spans;
+  );
 
-  /// [buildSpans] の並びと、その並びでの位置を本文位置に直す対応を、
-  /// 1回の走査で作る（別々に作ると、ずれる元になる）。
-  static ({List<InlineSpan> spans, SpanOffsets offsets}) layoutSpans(
-    List<NovelContentElement> elements,
+  // 並べるものの列を、同じ数の部品の列に直す（1対1。順も長さも変えない）
+  static List<InlineSpan> _spansOf(
+    List<BodyPiece> pieces,
     TextStyle style, {
-    bool isRubyEnabled = true,
-    BodyHighlight? highlight,
-    Key? anchorKey,
+    required Color? highlightColor,
+    required Key? anchorKey,
   }) {
-    final hasHighlight = highlight != null;
-    // hasHighlight が false のときは使われない
-    final hlStart = highlight?.range.start ?? 0;
-    final hlEnd = highlight?.range.end ?? 0;
-    final highlightColor = highlight?.color;
-    final highlightStyle = highlight == null
-        ? style
-        : style.copyWith(backgroundColor: highlight.color);
+    final highlightStyle = style.copyWith(backgroundColor: highlightColor);
+    Widget colored(Widget child, {required bool highlighted}) =>
+        highlighted && highlightColor != null
+        ? DecoratedBox(
+            decoration: BoxDecoration(color: highlightColor),
+            child: child,
+          )
+        : child;
 
-    final spans = <InlineSpan>[];
-    final runs = <_SpanRun>[];
-    // 本文位置
-    var offset = 0;
-    // 並べた文字の中での位置（埋め込みは1文字ぶん）
-    var shown = 0;
-
-    // 文字をそのまま並べる（[from] は先頭の文字の本文位置）
-    void addText(String text, TextStyle textStyle, int from) {
-      if (text.isEmpty) return;
-      spans.add(TextSpan(text: text, style: textStyle));
-      runs.add(_SpanRun(shown, from, _SpanRunKind.text));
-      shown += text.length;
-    }
-
-    // 部品を1つ埋め込む（[from] は、それが表す文字の先頭の本文位置）
-    void addEmbedded(Widget child, int from) {
-      spans.add(WidgetSpan(child: child));
-      runs.add(_SpanRun(shown, from, _SpanRunKind.embedded));
-      shown += 1;
-    }
-
-    // 範囲の先頭がこの要素内なら目印を置く
-    void addAnchorIfStartsIn(int from, int to) {
-      if (!hasHighlight || anchorKey == null) return;
-      if (hlStart >= from && hlStart < to) {
-        addEmbedded(SizedBox.shrink(key: anchorKey), hlStart);
-      }
-    }
-
-    bool overlaps(int from, int to) =>
-        hasHighlight && from < hlEnd && to > hlStart;
-
-    for (final element in elements) {
-      switch (element) {
-        case PlainText():
-          final text = element.text;
-          final end = offset + text.length;
-          if (!overlaps(offset, end)) {
-            addText(text, style, offset);
-          } else {
-            // 範囲の前・中・後に分けて、中だけ色を付ける
-            final from = (hlStart - offset).clamp(0, text.length);
-            final to = (hlEnd - offset).clamp(0, text.length);
-            addText(text.substring(0, from), style, offset);
-            addAnchorIfStartsIn(offset, end);
-            addText(text.substring(from, to), highlightStyle, offset + from);
-            addText(text.substring(to), style, offset + to);
-          }
-          offset = end;
-        case RubyText():
-          final start = offset;
-          final end = offset + element.base.length;
-          addAnchorIfStartsIn(start, end);
-          final rubyStyle = overlaps(start, end) ? highlightStyle : style;
-          offset = end;
-          if (isRubyEnabled) {
-            // ルビ有効時: WidgetSpanを使用してルビを表示
-            addEmbedded(
-              _highlightBox(
-                highlighted: rubyStyle != style,
-                color: highlightColor,
-                child: RubySpan(
-                  base: element.base,
-                  ruby: element.ruby,
-                  style: style,
-                ),
-              ),
-              start,
-            );
-          } else {
-            // ルビ無効時: ベーステキストのみ表示
-            addText(element.base, rubyStyle, start);
-          }
-        case Kenten():
-          final start = offset;
-          final end = offset + element.base.length;
-          addAnchorIfStartsIn(start, end);
-          final highlighted = overlaps(start, end);
-          offset = end;
-          // 横書きでは各文字の上に点を表示する
-          addEmbedded(
-            _highlightBox(
+    return [
+      for (final piece in pieces)
+        switch (piece) {
+          BodyText(:final text, :final highlighted) => TextSpan(
+            text: text,
+            style: highlighted ? highlightStyle : style,
+          ),
+          // ルビ有効時: WidgetSpanを使用してルビを表示
+          BodyRuby(:final base, :final ruby, :final highlighted) => WidgetSpan(
+            child: colored(
+              RubySpan(base: base, ruby: ruby, style: style),
               highlighted: highlighted,
-              color: highlightColor,
-              child: KentenSpan(
-                base: element.base,
-                mark: element.mark,
-                style: style,
+            ),
+          ),
+          // 横書きでは各文字の上に点を表示する
+          BodyKenten(:final base, :final mark, :final highlighted) =>
+            WidgetSpan(
+              child: colored(
+                KentenSpan(base: base, mark: mark, style: style),
+                highlighted: highlighted,
               ),
             ),
-            start,
-          );
-        case NewLine():
-          addAnchorIfStartsIn(offset, offset + 1);
-          spans.add(const TextSpan(text: '\n'));
-          runs.add(_SpanRun(shown, offset, _SpanRunKind.lineBreak));
-          shown += 1;
-          offset += 1;
-      }
-    }
-
-    return (spans: spans, offsets: SpanOffsets._(runs, length: shown));
-  }
-
-  static Widget _highlightBox({
-    required bool highlighted,
-    required Color? color,
-    required Widget child,
-  }) {
-    if (!highlighted || color == null) return child;
-    return DecoratedBox(
-      decoration: BoxDecoration(color: color),
-      child: child,
-    );
-  }
-}
-
-// 並べた文字の、ひと続きの種類
-enum _SpanRunKind {
-  // そのまま並べた文字（1文字が、本文の1文字）
-  text,
-
-  // 埋め込んだ部品（ルビ・傍点・目印。1文字ぶんの場所で、本文の何文字かを表す）
-  embedded,
-
-  // 改行
-  lineBreak,
-}
-
-// 並べた文字の、ひと続き（[shown] から、次のひと続きの手前まで）
-@immutable
-class _SpanRun {
-  const _SpanRun(this.shown, this.body, this.kind);
-
-  // 並べた文字の中での、先頭の位置
-  final int shown;
-
-  // 先頭の文字の本文位置
-  final int body;
-
-  final _SpanRunKind kind;
-
-  // 並べた文字の中での位置 [index] の、本文位置
-  int bodyOffsetAt(int index) =>
-      kind == _SpanRunKind.text ? body + (index - shown) : body;
-}
-
-/// 横書きで並べた文字の中での位置と、本文位置の対応。
-///
-/// 画面に並べる文字は、本文と数え方が違う。ルビ・傍点は1つの埋め込み
-/// （1文字ぶん）で親文字の何文字かを表し、読み上げ中は色を付ける範囲の先頭に
-/// 目印の埋め込みが1つ入る。たたいた場所の文字を本文位置に直すのに使う。
-@immutable
-class SpanOffsets {
-  const SpanOffsets._(this._runs, {required this.length});
-
-  // ひと続きごとの対応（並べた順）
-  final List<_SpanRun> _runs;
-
-  /// 並べた文字の総数（埋め込みは1文字と数える）。
-  final int length;
-
-  /// 並べた文字の中での位置 [index] にある文字の、本文位置。
-  ///
-  /// 改行の位置（行の終わりより先をたたいたとき）は、その行の最後の文字。
-  /// 空の行と、範囲の外は null。
-  int? bodyOffsetAt(int index) {
-    final run = _runAt(index);
-    if (run == null) return null;
-    if (run.kind != _SpanRunKind.lineBreak) return run.bodyOffsetAt(index);
-    final before = _runAt(index - 1);
-    if (before == null || before.kind == _SpanRunKind.lineBreak) return null;
-    return before.bodyOffsetAt(index - 1);
-  }
-
-  // 位置 [index] を含むひと続き（範囲の外なら null）
-  _SpanRun? _runAt(int index) {
-    if (index < 0 || index >= length) return null;
-    // 先頭の位置が index 以下の、最後のひと続きを二分探索で探す
-    var low = 0;
-    var high = _runs.length - 1;
-    while (low < high) {
-      final mid = (low + high + 1) ~/ 2;
-      if (_runs[mid].shown <= index) {
-        low = mid;
-      } else {
-        high = mid - 1;
-      }
-    }
-    return _runs[low];
+          BodyLineBreak() => const TextSpan(text: '\n'),
+          // 色を付けた範囲の先頭に置く目印（自動スクロールの基準）
+          BodyAnchor() => WidgetSpan(child: SizedBox.shrink(key: anchorKey)),
+        },
+    ];
   }
 }

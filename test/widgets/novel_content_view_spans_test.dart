@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:narou_parser/narou_parser.dart';
 import 'package:novelty/reader/body_range.dart';
+import 'package:novelty/reader/horizontal_body.dart';
 import 'package:novelty/widgets/kenten_text_widget.dart';
 import 'package:novelty/widgets/novel_content_view.dart';
 import 'package:novelty/widgets/ruby_text_widget.dart';
@@ -69,6 +70,51 @@ void main() {
   );
 
   const plain = ['文:一二三', 'ルビ:漢字/かんじ', '文:四五', '傍点:強調/﹅', '改行', '文:六七八。'];
+
+  group('並べ方の計算（layoutHorizontalBody）との対応', () {
+    // 並べた文字の中で、部品1つが占める長さ（埋め込みは 1）
+    int shownLengthOf(InlineSpan span) => switch (span) {
+      TextSpan(:final text?) => text.length,
+      _ => 1,
+    };
+
+    test('並べるもの1つが、部品1つになる（順も、占める長さも同じ）', () {
+      for (final ruby in [true, false]) {
+        for (final range in const [
+          null,
+          BodyRange(1, 2),
+          BodyRange(2, 4),
+          BodyRange(4, 6),
+          BodyRange(9, 11),
+          BodyRange(0, 14),
+        ]) {
+          final pieces = layoutHorizontalBody(
+            elements,
+            isRubyEnabled: ruby,
+            highlight: range,
+          );
+          final spans = NovelContentView.buildSpans(
+            elements,
+            style,
+            isRubyEnabled: ruby,
+            highlight: range == null ? null : BodyHighlight(range, color),
+            anchorKey: anchorKey,
+          );
+
+          expect(
+            [for (final span in spans) shownLengthOf(span)],
+            [for (final piece in pieces) piece.shownLength],
+            reason: 'ルビ=$ruby 範囲=$range',
+          );
+        }
+      }
+    });
+
+    test('空の範囲を渡しても、色も目印も付けない', () {
+      expect(layout(start: 3, end: 3), plain);
+      expect(layout(start: 1, end: 1), plain);
+    });
+  });
 
   group('色を付けないとき', () {
     test('本文の要素を、そのままの順に並べる', () {
