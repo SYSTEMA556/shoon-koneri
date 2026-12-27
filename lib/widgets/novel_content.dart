@@ -189,8 +189,10 @@ class NovelContentBody extends HookWidget {
       }
       final position = nav.horizontalController.position;
       if (position.maxScrollExtent <= 0) return null;
-      final fraction = (position.pixels / position.maxScrollExtent)
-          .clamp(0.0, 1.0);
+      final fraction = (position.pixels / position.maxScrollExtent).clamp(
+        0.0,
+        1.0,
+      );
       var cancelled = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!cancelled && context.mounted) {
@@ -367,6 +369,7 @@ class NovelContentBody extends HookWidget {
                               highlightStart: highlightStart,
                               highlightEnd: highlightEnd,
                               highlightColor: highlightColor,
+                              locator: nav.textLocator,
                             ),
                           ),
                         ),
