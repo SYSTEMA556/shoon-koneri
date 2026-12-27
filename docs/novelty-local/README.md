@@ -256,7 +256,7 @@
 | シークバー | 動かしている間はその位置の文が見える。指を離すと移る |
 | ↺30・↻30 | 約30秒戻る・進む |
 | ⏮・⏭ | 前の文・次の文 |
-| ○倍 | 読む速さ（0.2〜2.0倍）。ボタン・つまみ（0.05刻み）・数字の入力（0.01刻み）で選ぶ。「2倍より速くする」を入れると3.0倍まで選べる。この作品を読んでいる間だけ変わる（ふだんの速さは閲覧設定で）。VOICEVOX の声ごとの速さの違いは、閲覧設定の「声ごとの速さ」でそろえる |
+| ○倍 | 読む速さ（0.2〜2.0倍）。ボタン・つまみ（0.05刻み）・数字の入力（0.01刻み）で選ぶ。「2倍より速くする」を入れると3.0倍まで選べる。この作品を読んでいる間だけ変わる（話が替わっても引き継ぎ、自分で読み上げを終えると戻る。ふだんの速さは閲覧設定で）。VOICEVOX の声ごとの速さの違いは、閲覧設定の「声ごとの速さ」でそろえる |
 | スリープ | 15〜90分後に止める。止まる時刻が出る |
 | 配役 | 登場人物ごとに声を決める |
 | 右上の **⋮** | 読み方の辞書・読み上げを終える |
@@ -583,6 +583,7 @@ Web 小説の話は、第1話から順に1列に並べ、**話の番号と置き
 | `reader/reader_touch.dart` / `reader/reader_touch_session.dart` / `reader/reader_touch_surface.dart` | 指の動きを操作（メニュー・次へ・前へ・しおり）に置き換える規則 / 受け口の状態とその変わり方 / 本文の上の指の受け口 |
 | `reader/reader_frame.dart` / `reader/reader_insets.dart` / `reader/reader_system_bars.dart` / `reader/episode_slots.dart` | 読書画面の枠（置き方と端末の余白の避け方） / 枠が覚えておく端末の余白 / 読んでいる間、端末のバーを隠す / Web 小説の話の番号と枠の対応 |
 | `reader/reader_appearance.dart` / `reader/line_length.dart` / `reader/tap_zone_guide.dart` | 色調とタップ位置 / 1行の文字数 / タップ位置の見本 |
+| `reader/body_range.dart` / `reader/horizontal_body.dart` / `reader/body_geometry.dart` | 本文位置の範囲（色を付ける範囲） / 横書きの本文の並べ方と、場所から本文位置を求める対応 / 本文のまわりの余白・スクロールの行き先と割合 |
 | `reader/web_reading_positions.dart` | Web 小説の話の中の位置 |
 | `text/plain_text_novel_parser.dart` | 文字コードの判別・本文の掃除・ルビの解析 |
 | `text/japanese_legacy_codecs.dart` | Shift_JIS・EUC-JP・JIS を読む（対応表は `tool/gen_japanese_tables.py`） |
