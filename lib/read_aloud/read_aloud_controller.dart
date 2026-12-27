@@ -418,7 +418,7 @@ class ReadAloudController extends ChangeNotifier {
   bool get isClosed => _closed.isCompleted;
 
   /// 今の作品の一時的な速度倍率。
-  double get speed => _rate * 2;
+  double get speed => rateToSpeed(_rate);
 
   /// 次の文から速度を変える。
   void changeSpeed(double value) {

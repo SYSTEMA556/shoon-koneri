@@ -81,6 +81,7 @@ void main() {
     await tester.drag(find.byType(Slider).first, const Offset(600, 0));
     await tester.pumpAndSettle();
     expect(VoicePace.factorOf(metan.id), VoicePace.max);
-    expect(find.text('${metan.name}: ${VoicePace.label(VoicePace.max)}'), findsOneWidget);
+    final label = VoicePace.label(VoicePace.max);
+    expect(find.text('${metan.name}: $label'), findsOneWidget);
   });
 }
