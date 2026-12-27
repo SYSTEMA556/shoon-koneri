@@ -1041,9 +1041,26 @@ class _VoicevoxDiagnosisState extends State<_VoicevoxDiagnosis> {
                 )
               : const Icon(Icons.build_outlined),
           title: const Text('VOICEVOX の準備・診断'),
-          subtitle: result == null
-              ? const Text('声の部品を準備して、声を作る速さを測ります')
-              : SelectableText(result),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (result == null)
+                const Text('声の部品を準備して、声を作る速さを測ります')
+              else
+                SelectableText(result),
+              // 端末の声に替わった理由を、あとから確かめられるようにする
+              ValueListenableBuilder(
+                valueListenable: VoicevoxEngine.lastFailure,
+                builder: (context, failure, _) => failure == null
+                    ? const SizedBox.shrink()
+                    : SelectableText(
+                        '最後の失敗（'
+                        '${TimeOfDay.fromDateTime(failure.at).format(context)}'
+                        '）：${failure.reason}',
+                      ),
+              ),
+            ],
+          ),
           onTap: _running ? null : () => unawaited(_run()),
         );
       },

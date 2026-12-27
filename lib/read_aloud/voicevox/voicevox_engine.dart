@@ -291,6 +291,12 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
   /// 最後に起きた VOICEVOX の失敗（無ければ null）。画面に出して原因を伝える。
   static final ValueNotifier<String?> lastError = ValueNotifier(null);
 
+  /// アプリを開いてから最後に起きた、読み上げの失敗。
+  ///
+  /// [lastError] と違い、そのあと読めても消さない（設定画面で原因を見るため）。
+  static final ValueNotifier<({DateTime at, String reason})?> lastFailure =
+      ValueNotifier(null);
+
   /// 声の部品を準備する（失敗したら次にやり直す）。
   static Future<void> ensurePrepared() async {
     final future = _prepared ??= VoicevoxBridge.prepare();
@@ -299,7 +305,7 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
       lastError.value = null;
     } on Object catch (e) {
       if (identical(_prepared, future)) _prepared = null;
-      lastError.value = describeVoicevoxError(e);
+      _noteFailure(e);
       rethrow;
     }
   }
@@ -474,34 +480,55 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
     // 長い文は切れ目で分け、一切れずつ作って鳴らす（次の一切れは鳴らしている間に作る）
     final chunks = splitForVoicevox(spoken);
     for (var i = 0; i < chunks.length; i++) {
-      String? path;
-      try {
-        final pending = VoicevoxBridge.synthesize(requestOf(chunks[i]));
-        final dispatched = _dispatched;
-        if (dispatched != null && !dispatched.isCompleted) {
-          dispatched.complete();
-        }
-        if (i + 1 < chunks.length) {
-          unawaited(
-            VoicevoxBridge.prefetch(requestOf(chunks[i + 1])).catchError(
-              (Object e) => debugPrint('VOICEVOX の先読みに失敗しました: $e'),
-            ),
+      final request = requestOf(chunks[i]);
+      for (var attempt = 1; ; attempt++) {
+        try {
+          // やり直すときは、取っておいた声が壊れている場合に備えて作り直す
+          final pending = VoicevoxBridge.synthesize(
+            request,
+            fresh: attempt > 1,
           );
+          final dispatched = _dispatched;
+          if (dispatched != null && !dispatched.isCompleted) {
+            dispatched.complete();
+          }
+          if (attempt == 1 && i + 1 < chunks.length) {
+            unawaited(
+              VoicevoxBridge.prefetch(requestOf(chunks[i + 1])).catchError(
+                (Object e) => debugPrint('VOICEVOX の先読みに失敗しました: $e'),
+              ),
+            );
+          }
+          var path = await pending;
+          if (generation != _generation) return;
+          path ??= await VoicevoxBridge.synthesize(request);
+          if (generation != _generation) return;
+          if (path == null) throw StateError('音声を取得できませんでした');
+          final completed = await VoicevoxBridge.play(path);
+          if (generation != _generation) return;
+          if (!completed) throw StateError('音声を最後まで再生できませんでした');
+          break;
+        } on Object catch (e) {
+          if (generation != _generation) return;
+          _noteFailure(e);
+          if (attempt >= _maxAttempts) rethrow;
+          // 音の出口の切り替えなど、一時的な失敗なら少し待てば直る
+          await Future<void>.delayed(_retryDelay);
+          if (generation != _generation) return;
         }
-        path = await pending;
-        if (generation != _generation) return;
-        path ??= await VoicevoxBridge.synthesize(requestOf(chunks[i]));
-        if (generation != _generation) return;
-        if (path == null) throw StateError('音声を取得できませんでした');
-        final completed = await VoicevoxBridge.play(path);
-        if (generation != _generation) return;
-        if (!completed) throw StateError('音声を最後まで再生できませんでした');
-      } on Object catch (e) {
-        if (generation != _generation) return;
-        lastError.value = describeVoicevoxError(e);
-        rethrow;
       }
     }
+    lastError.value = null;
+  }
+
+  // 1切れを試す回数と、やり直すまでの間
+  static const _maxAttempts = 2;
+  static const _retryDelay = Duration(milliseconds: 300);
+
+  static void _noteFailure(Object error) {
+    final reason = describeVoicevoxError(error);
+    lastError.value = reason;
+    lastFailure.value = (at: DateTime.now(), reason: reason);
   }
 
   /// 共有プレイヤーを止めず、このエンジンの未完了の処理を無効にする。
@@ -531,7 +558,8 @@ class VoicevoxEngine implements SpeechEngine, PrefetchControl {
 /// 声の設定に応じて、端末の音声合成と VOICEVOX を切り替えるエンジン。
 ///
 /// 地の文は端末の声、台詞は VOICEVOX、のように混ぜることもできる。
-/// VOICEVOX が使えない（部品が無い・準備に失敗した）ときは端末の声で読む。
+/// VOICEVOX で読めなかった文は端末の声で読み、次の文からまた VOICEVOX に戻す。
+/// 続けて失敗したときは、この読み上げの間は端末の声にする。
 class CompositeSpeechEngine implements SpeechEngine, PrefetchControl {
   /// コンストラクタ。
   CompositeSpeechEngine({SpeechEngine? system, SpeechEngine? voicevox})
@@ -542,9 +570,11 @@ class CompositeSpeechEngine implements SpeechEngine, PrefetchControl {
   final SpeechEngine _voicevox;
   late SpeechEngine _current = _system;
 
-  // 一度失敗したら、この読み上げの間は VOICEVOX を使わない
-  // （毎文やり直して一瞬で読み飛ばすのを防ぐ）
-  bool _voicevoxBroken = false;
+  // 続けてこの数の文を読めなかったら、この読み上げの間は VOICEVOX を使わない
+  // （毎文やり直して待たせるのを防ぐ）
+  static const _maxFailures = 3;
+  int _failures = 0;
+  bool get _voicevoxBroken => _failures >= _maxFailures;
   int _session = 0;
   int _prefetchEpoch = 0;
 
@@ -617,12 +647,13 @@ class CompositeSpeechEngine implements SpeechEngine, PrefetchControl {
     if (identical(_current, _voicevox)) {
       try {
         await _voicevox.speak(text);
+        if (session == _session) _failures = 0;
         return;
       } on Object catch (e) {
         if (session != _session) return;
-        // 準備に失敗したなどで VOICEVOX が使えないときは端末の声で読む
+        // この文だけ端末の声で読む（次の文は apply でまた選び直す）
         debugPrint('VOICEVOX で読めなかったため端末の声で読みます: $e');
-        _voicevoxBroken = true;
+        _failures++;
         _current = _system;
         // 端末の声の準備（読み終わりまで待つ設定など）をしてから読む
         final prosody = _lastProsody;
