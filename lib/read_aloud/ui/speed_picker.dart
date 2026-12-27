@@ -8,10 +8,10 @@ import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/theme/novelty_design.dart';
 
 /// すぐ選べる速さ。
-const listeningSpeeds = [0.8, 1.0, 1.2, 1.5, 2.0];
+const listeningSpeeds = <double>[0.8, 1.0, 1.2, 1.5, 2.0];
 
 /// [FastReading] を入れたときに足す、すぐ選べる速さ。
-const fastListeningSpeeds = [2.5, 3.0];
+const fastListeningSpeeds = <double>[2.5, 3.0];
 
 /// 速さの部品。よく使う速さのボタン・数字の入力欄・つまみ。
 ///
@@ -172,7 +172,7 @@ class _SpeedPickerState extends State<SpeedPicker> {
           value: _speed.clamp(minReadingSpeed, max),
           min: minReadingSpeed,
           max: max,
-          divisions: ((max - minReadingSpeed) / readingSpeedStep).round(),
+          divisions: readingSpeedDivisions(max),
           label: readingSpeedLabel(_speed),
           onChanged: (value) => setState(() {
             _speed = snapReadingSpeed(value, max: max);

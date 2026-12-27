@@ -55,7 +55,7 @@ class VoicevoxRequest {
       text: text,
       styleId: character.styleFor(direction, installed: installed),
       speed: round(
-        (prosody.rate * 2 * VoicePace.factorOf(character.id)).clamp(
+        (rateToSpeed(prosody.rate) * VoicePace.factorOf(character.id)).clamp(
           0.5,
           maxReadingSpeed,
         ),

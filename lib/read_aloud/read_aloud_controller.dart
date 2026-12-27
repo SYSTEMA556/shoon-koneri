@@ -422,7 +422,7 @@ class ReadAloudController extends ChangeNotifier {
 
   /// 次の文から速度を変える。
   void changeSpeed(double value) {
-    final nextRate = clampSpeechRate(value / 2);
+    final nextRate = clampSpeechRate(speedToRate(value));
     if (_rate == nextRate) return;
     _rate = nextRate;
     if (_engine case final PrefetchControl engine

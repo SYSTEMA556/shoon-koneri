@@ -1,7 +1,9 @@
 /// 声ごとの速さの補正（フォークで追加）。
 ///
 /// 同じ「1.0倍」でも、声のモデルによって速く聞こえたり遅く聞こえたりする。
-/// 声ごとに割合を覚えておき、声を作るときに全体の速さへ掛ける。
+/// 声ごとに倍率を覚えておき、声を作るときに全体の速さへ掛ける。
+///
+/// 倍率は、保存から計算まで double で持つ（1.0 が補正なし）。% は表示だけ。
 library;
 
 import 'dart:async';
@@ -17,25 +19,33 @@ abstract final class VoicePace {
   /// 保存先。
   static const key = 'voicevox_voice_pace';
 
-  /// いちばん遅い補正（%）。
-  static const min = 70;
+  /// 補正なし。
+  static const double none = 1;
 
-  /// いちばん速い補正（%）。
-  static const max = 150;
+  /// いちばん遅い補正。
+  static const double min = 0.7;
 
-  /// 刻み（%）。
-  static const step = 5;
+  /// いちばん速い補正。
+  static const double max = 1.5;
 
-  /// 補正を変えた声の ID と割合（%）。変えていない声（100%）は入らない。
-  static final ValueNotifier<Map<String, int>> current = ValueNotifier(
+  /// つまみの目盛りの数（0.05 刻み）。
+  static const int divisions = 16;
+
+  /// 補正を変えた声の ID と倍率。変えていない声（[none]）は入らない。
+  static final ValueNotifier<Map<String, double>> current = ValueNotifier(
     const {},
   );
 
-  /// 声 [id] の割合（%）。
-  static int percentOf(String id) => current.value[id] ?? 100;
-
   /// 声 [id] で、全体の速さに掛ける倍率。
-  static double factorOf(String id) => percentOf(id) / 100;
+  static double factorOf(String id) => current.value[id] ?? none;
+
+  /// 小数2桁に丸め、範囲に収める（つまみの端数で別の値にならないように）。
+  static double normalize(double factor) =>
+      ((factor * 100.0).roundToDouble() / 100.0).clamp(min, max);
+
+  /// 「105%」。
+  static String label(double factor) =>
+      '${(factor * 100.0).toStringAsFixed(0)}%';
 
   /// 保存してある補正を読む（起動時）。壊れていれば、補正なしで始める。
   static Future<void> load() async {
@@ -44,25 +54,26 @@ abstract final class VoicePace {
   }
 
   /// 保存した文字 [text] を読む。
-  static Map<String, int> decode(String? text) {
+  static Map<String, double> decode(String? text) {
     if (text == null) return const {};
     try {
       final json = jsonDecode(text);
       if (json is! Map<String, dynamic>) return const {};
       return Map.unmodifiable({
         for (final MapEntry(:key, :value) in json.entries)
-          if (value is int && value != 100) key: value.clamp(min, max),
+          if (value is num && normalize(value.toDouble()) != none)
+            key: normalize(value.toDouble()),
       });
     } on FormatException {
       return const {};
     }
   }
 
-  /// 声 [id] の割合を [percent] にして、覚えておく。
-  static Future<void> select(String id, int percent) async {
+  /// 声 [id] の倍率を [factor] にして、覚えておく。
+  static Future<void> select(String id, double factor) async {
     final next = {...current.value}..remove(id);
-    final value = percent.clamp(min, max);
-    if (value != 100) next[id] = value;
+    final value = normalize(factor);
+    if (value != none) next[id] = value;
     current.value = Map.unmodifiable(next);
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -111,25 +122,27 @@ class _PaceSlider extends StatefulWidget {
 
 class _PaceSliderState extends State<_PaceSlider> {
   // 指で動かしている間だけの値（離したら確定する）
-  int? _preview;
+  double? _preview;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: VoicePace.current,
     builder: (context, _, _) {
-      final percent = _preview ?? VoicePace.percentOf(widget.id);
+      final factor = _preview ?? VoicePace.factorOf(widget.id);
+      final label = VoicePace.label(factor);
       return ListTile(
-        title: Text('${widget.name}: $percent%'),
+        title: Text('${widget.name}: $label'),
         subtitle: Slider(
-          value: percent.toDouble(),
-          min: VoicePace.min.toDouble(),
-          max: VoicePace.max.toDouble(),
-          divisions: (VoicePace.max - VoicePace.min) ~/ VoicePace.step,
-          label: '$percent%',
-          onChanged: (value) => setState(() => _preview = value.round()),
+          value: factor,
+          min: VoicePace.min,
+          max: VoicePace.max,
+          divisions: VoicePace.divisions,
+          label: label,
+          onChanged: (value) =>
+              setState(() => _preview = VoicePace.normalize(value)),
           onChangeEnd: (value) {
             setState(() => _preview = null);
-            unawaited(VoicePace.select(widget.id, value.round()));
+            unawaited(VoicePace.select(widget.id, value));
           },
         ),
       );

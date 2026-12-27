@@ -3,34 +3,36 @@
 /// 画面では「○倍」（1.0 が標準）、設定と音声エンジンでは 0.5 を標準とする値
 /// （○倍の半分）で持つ。範囲はここだけで決め、設定・再生中の画面・朗読・
 /// VOICEVOX が同じ値を使う。
+///
+/// 速さは、どこでも double で持つ。整数は、つまみの目盛りの数だけ。
 library;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// いちばん遅い速さ（○倍）。
-const minReadingSpeed = 0.2;
+const double minReadingSpeed = 0.2;
 
 /// ふだん選べる、いちばん速い速さ（○倍）。
 ///
 /// VOICEVOX はこれを超えると聞き取りにくくなるので、
 /// 超える速さは [FastReading] を入れた人にだけ出す。
-const maxUsualSpeed = 2.0;
+const double maxUsualSpeed = 2;
 
 /// [FastReading] を入れたときの、いちばん速い速さ（○倍）。
-const maxReadingSpeed = 3.0;
+const double maxReadingSpeed = 3;
 
 /// つまみと ＋/− の刻み（○倍）。数字で入れるときは 0.01 まで。
-const readingSpeedStep = 0.05;
+const double readingSpeedStep = 0.05;
 
 /// [speed]（○倍）を 0.01 に丸め、[max] までに収める。
 double roundReadingSpeed(double speed, {double max = maxReadingSpeed}) =>
-    ((speed * 100).roundToDouble() / 100).clamp(minReadingSpeed, max);
+    ((speed * 100.0).roundToDouble() / 100.0).clamp(minReadingSpeed, max);
 
 /// [speed]（○倍）を [readingSpeedStep] の刻みにそろえ、[max] までに収める。
 double snapReadingSpeed(double speed, {double max = maxReadingSpeed}) =>
     roundReadingSpeed(
-      (speed / readingSpeedStep).round() * readingSpeedStep,
+      (speed / readingSpeedStep).roundToDouble() * readingSpeedStep,
       max: max,
     );
 
@@ -51,9 +53,19 @@ double? parseReadingSpeed(String text, {double max = maxReadingSpeed}) {
   return speed == null ? null : roundReadingSpeed(speed, max: max);
 }
 
+/// つまみの目盛りの数（[readingSpeedStep] ごと、[max] まで）。
+int readingSpeedDivisions(double max) =>
+    ((max - minReadingSpeed) / readingSpeedStep).round();
+
 /// 音声エンジンの値 [rate]（0.5 が標準）を、範囲に収める。
 double clampSpeechRate(double rate) =>
-    rate.clamp(minReadingSpeed / 2, maxReadingSpeed / 2);
+    rate.clamp(speedToRate(minReadingSpeed), speedToRate(maxReadingSpeed));
+
+/// ○倍を、音声エンジンの値に直す。
+double speedToRate(double speed) => speed * 0.5;
+
+/// 音声エンジンの値を、○倍に直す。
+double rateToSpeed(double rate) => rate * 2.0;
 
 /// 「1.0」「1.15」。
 String readingSpeedNumber(double speed) {

@@ -449,12 +449,12 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
           ),
         ),
         ListTile(
-          title: Text('速さ: ${readingSpeedLabel(settings.ttsRate * 2)}'),
+          title: Text('速さ: ${readingSpeedLabel(rateToSpeed(settings.ttsRate))}'),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 8),
             child: SpeedPicker(
-              speed: settings.ttsRate * 2,
-              onChanged: (speed) => unawaited(save(rate: speed / 2)),
+              speed: rateToSpeed(settings.ttsRate),
+              onChanged: (speed) => unawaited(save(rate: speedToRate(speed))),
             ),
           ),
         ),

@@ -28,27 +28,33 @@ void main() {
       ).speed;
 
   test('補正は、その声の速さにだけ掛かる', () async {
-    await VoicePace.select(metan.id, 120);
+    await VoicePace.select(metan.id, 1.2);
     expect(speedOf(metan, 0.5), 1.2);
     expect(speedOf(other, 0.5), 1.0);
   });
 
   test('2倍より速くでき、3倍で止まる', () async {
     expect(speedOf(metan, 1.25), 2.5);
-    await VoicePace.select(metan.id, 150);
+    await VoicePace.select(metan.id, 1.5);
     expect(speedOf(metan, 1.5), 3.0);
   });
 
   test('保存して読み戻せる。100% に戻すと覚えない', () async {
-    await VoicePace.select(metan.id, 85);
+    await VoicePace.select(metan.id, 0.85);
     VoicePace.current.value = const {};
     await VoicePace.load();
-    expect(VoicePace.percentOf(metan.id), 85);
+    expect(VoicePace.factorOf(metan.id), 0.85);
 
-    await VoicePace.select(metan.id, 100);
+    await VoicePace.select(metan.id, 1);
     expect(VoicePace.current.value, isEmpty);
     await VoicePace.load();
     expect(VoicePace.current.value, isEmpty);
+  });
+
+  test('整数で書かれていても小数として読み、端数は丸める', () {
+    expect(VoicePace.decode('{"metan":1,"a":1.1000000000000001}'), {'a': 1.1});
+    expect(VoicePace.normalize(0.7 + 0.05 * 3), 0.85);
+    expect(VoicePace.label(1.15), '115%');
   });
 
   test('壊れた保存は、補正なしとして扱う', () {
@@ -74,7 +80,7 @@ void main() {
 
     await tester.drag(find.byType(Slider).first, const Offset(600, 0));
     await tester.pumpAndSettle();
-    expect(VoicePace.percentOf(metan.id), VoicePace.max);
-    expect(find.text('${metan.name}: ${VoicePace.max}%'), findsOneWidget);
+    expect(VoicePace.factorOf(metan.id), VoicePace.max);
+    expect(find.text('${metan.name}: ${VoicePace.label(VoicePace.max)}'), findsOneWidget);
   });
 }
