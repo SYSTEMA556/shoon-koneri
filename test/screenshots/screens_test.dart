@@ -13,7 +13,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:narou_parser/narou_parser.dart';
@@ -68,6 +67,8 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/real_fonts.dart';
+
 final _enabled = Platform.environment['NOVELTY_SCREENSHOTS'] == '1';
 
 class _FakePaths extends Fake
@@ -104,32 +105,6 @@ const _books = [
   ('泉鏡花', '高野聖', 52000),
   ('夢野久作', 'ドグラ・マグラ', 520000),
 ];
-
-Future<void> _loadFonts() async {
-  Future<void> load(String family, String path) async {
-    final bytes = await File(path).readAsBytes();
-    final loader = FontLoader(family)
-      ..addFont(Future.value(ByteData.view(bytes.buffer)));
-    await loader.load();
-  }
-
-  const jp = 'assets/fonts/NotoSansJP.ttf';
-  // 指定の無い文字（Roboto）も日本語のフォントで描く
-  for (final family in [appUiFontFamily, 'Roboto', '.SF UI Text']) {
-    await load(family, jp);
-  }
-  await load('GenEiKoburiMincho', 'assets/fonts/GenEiKoburiMin6-R.ttf');
-  final root =
-      Platform.environment['FLUTTER_ROOT'] ??
-      p.normalize(
-        p.join(p.dirname(Platform.resolvedExecutable), '../../../../..'),
-      );
-  final icons = p.join(
-    root,
-    'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-  );
-  if (File(icons).existsSync()) await load('MaterialIcons', icons);
-}
 
 Future<void> _writeLibrary(Directory docs) async {
   final store = LocalLibraryStore(
@@ -236,7 +211,7 @@ void main() {
 
   setUpAll(() async {
     if (!_enabled) return;
-    await _loadFonts();
+    await loadRealFonts();
   });
 
   setUp(() async {
