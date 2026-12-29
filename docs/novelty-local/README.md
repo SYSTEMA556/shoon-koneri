@@ -737,16 +737,14 @@ flutter build apk --release
 
 ---
 
-## 9. 元の Novelty の更新に追いつくには
+## 9. 元の Novelty の更新は取り込みません
 
-元のリポジトリに新しい版が出たら、次の手順で取り込みます（衝突したら Claude に相談するのが早いです）。
+元の Novelty は、2026年12月28日のコミット `4469bbe` で、ライセンスが PolyForm Strict License 1.0.0 に変わりました。
+このライセンスでは、改変と再配布が許可されていません。そのため、これ以降の元の Novelty の更新は、書音コネリに取り込みません。
 
-```bash
-git remote add upstream https://github.com/L4Ph/Novelty.git   # 初回だけ
-git fetch upstream
-git switch main
-git merge upstream/main
-```
+書音コネリは、変更より前の版（PolyForm Noncommercial License 1.0.0）をもとにしています。これまでどおり、非商用で続けられます。
 
-特に `novel_page.dart`・`novel_content.dart`・`settings_provider.dart`・`packages/tategaki/` は
-このフォークで大きく手を入れたので、衝突しやすい場所です。
+- GitHub の「Sync fork」は押さないでください。
+- 元の Novelty の新しいコードは、マージも書き写しもしないでください。
+
+くわしい決まりは [AGENTS.md](../../AGENTS.md) にあります。
