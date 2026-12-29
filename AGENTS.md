@@ -62,7 +62,6 @@ When interacting with the user, please provide final responses, implementation p
 元の Novelty は、2026年12月28日のコミット `4469bbe` で PolyForm Strict License 1.0.0（改変・再配布の許可なし）に変わりました。書音コネリは、それより前の PolyForm Noncommercial License 1.0.0 の版をもとにしています。
 
 - `4469bbe` 以降の元の Novelty のコード・画像・文書を、このリポジトリに入れない。マージ、cherry-pick、GitHub の「Sync fork」、手での書き写し、AI による移植のどれもしない。
-- `docs/novelty-local/README.md` の「元の Novelty の更新に追いつくには」の手順（`git merge upstream/main`）は使わない。
 - 上の Setup にある clone 先は元の Novelty なので、作業には `https://github.com/SYSTEMA556/shoon-koneri.git` を使う。
 - `LICENSE` は PolyForm Noncommercial License 1.0.0 のまま残し、消したり書き換えたりしない。配布は非商用に限る。
 - 取り込んでよいか迷ったら、作業を止めて持ち主に確かめる。
