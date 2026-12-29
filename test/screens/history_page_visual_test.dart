@@ -7,11 +7,15 @@ import 'package:novelty/database/database.dart';
 import 'package:novelty/screens/history_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 
+import '../helpers/real_fonts.dart';
 @GenerateMocks([AppDatabase])
 import 'history_page_visual_test.mocks.dart';
 
 void main() {
   group('HistoryPage Visual Test', () {
+    // 文字まで比べるため、本物の日本語フォントで描く（既定のフォントは四角だけ）
+    setUpAll(loadRealFonts);
+
     late MockAppDatabase mockDatabase;
     late DateTime fixedTime;
 
