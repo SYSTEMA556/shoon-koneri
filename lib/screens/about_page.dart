@@ -85,7 +85,7 @@ class _AboutPageState extends State<AboutPage> {
           ListTile(
             title: const Text('ライセンス'),
             onTap: () =>
-                _launchUrl('https://github.com/L4Ph/Novelty/blob/main/LICENSE'),
+                _launchUrl('https://github.com/SYSTEMA556/shoon-koneri/blob/main/LICENSE'),
           ),
           ListTile(
             title: const Text('オープンソースライセンス'),
