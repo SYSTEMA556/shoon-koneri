@@ -175,7 +175,7 @@ jobs:
 
       - name: Build Android APK (release)
         # arm64 のスマホ専用に作る（Dart の部分も arm64 向けだけを機械語にする）
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --dart-define=TABLET_TRIAL=true
 
       # ビルドしたAPKをダウンロードできるよう保存する
       - name: Upload APK
@@ -184,6 +184,16 @@ jobs:
           name: shoon-koneri-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+
+      # タブレットで zip を展開しなくて済むよう、APK のままでも置く
+      - name: Copy trial APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk koneri-trial.apk
+      - name: Upload trial APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: koneri-trial.apk
+          archive: false
+          retention-days: 30
 
       # スマホで zip を展開しなくて済むよう、APK をそのままリリースにも置く
       # （いつも同じ「apk-latest」に上書きする。ブラウザから .apk を直接ダウンロードできる）

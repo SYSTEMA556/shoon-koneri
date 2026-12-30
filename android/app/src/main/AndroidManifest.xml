@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="書音コネリ"
+        android:label="コネリお試し"
         android:name="${applicationName}"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
@@ -46,7 +46,7 @@
             android:name=".ShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:label="書音コネリで開く"
+            android:label="コネリお試しで開く"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay">
@@ -56,7 +56,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
             <!-- 絵を受け取って、本の表紙にする -->
-            <intent-filter android:label="表紙にする（書音コネリ）">
+            <intent-filter android:label="表紙にする（コネリお試し）">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />

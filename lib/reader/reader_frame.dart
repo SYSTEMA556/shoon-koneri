@@ -38,6 +38,7 @@ class ReaderFrame extends HookWidget {
     required this.positionBar,
     this.ink,
     this.readAloudBar,
+    this.readAloudTools,
     super.key,
   });
 
@@ -77,8 +78,13 @@ class ReaderFrame extends HookWidget {
   /// 今のページ（位置）とシークバー。
   final Widget positionBar;
 
-  /// 読み上げの操作（読み上げていなければ null）。
+  /// 読み上げ中の帯（読み上げていなければ null）。
+  ///
+  /// 読んでいる間ずっと出ているので、本文に重ねず、本文を帯の上で終わらせる。
   final Widget? readAloudBar;
+
+  /// 読み上げの、ときどき使う操作（操作バーと一緒に、本文へ重ねて出す）。
+  final Widget? readAloudTools;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +113,19 @@ class ReaderFrame extends HookWidget {
     );
 
     final readAloudBar = this.readAloudBar;
+    final readAloudTools = this.readAloudTools;
+    // 帯の高さを測り、本文をその上で終わらせる。測った高さは覚えておき、
+    // 次に読み上げを始めるときは、最初から空けておく
+    final barKey = useMemoized(GlobalKey.new);
+    final barHeight = useState<double>(0);
+    if (readAloudBar != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final height = barKey.currentContext?.size?.height;
+        if (height != null && height != barHeight.value) {
+          barHeight.value = height;
+        }
+      });
+    }
     final ground = background ?? Theme.of(context).scaffoldBackgroundColor;
     final edge = (ink ?? Theme.of(context).colorScheme.onSurface).withValues(
       alpha: 0.12,
@@ -124,6 +143,9 @@ class ReaderFrame extends HookWidget {
               top: insets.controlsOverlap(
                 controlsHeight: controls.preferredSize.height,
               ),
+              bottom: readAloudBar == null || barHeight.value == 0
+                  ? 0
+                  : barHeight.value + readAloudBarGap * 2,
               child: content,
             ),
           ),
@@ -138,17 +160,23 @@ class ReaderFrame extends HookWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 読み上げの操作は本文ではないので、指の受け口の外に重ねる
-                  if (readAloudBar != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        readAloudBarMargin,
-                        0,
-                        readAloudBarMargin,
-                        readAloudBarGap,
+                  // 読み上げの操作は本文ではないので、指の受け口の外に置く
+                  for (final (key, child) in [
+                    (null, readAloudTools),
+                    (barKey, readAloudBar),
+                  ])
+                    if (child != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          readAloudBarMargin,
+                          0,
+                          readAloudBarMargin,
+                          readAloudBarGap,
+                        ),
+                        child: _SideInsets(
+                          child: KeyedSubtree(key: key, child: child),
+                        ),
                       ),
-                      child: _SideInsets(child: readAloudBar),
-                    ),
                   Stack(
                     alignment: Alignment.bottomCenter,
                     fit: StackFit.passthrough,
@@ -328,24 +356,38 @@ class _PositionBarOverlay extends StatelessWidget {
 /// 本文を動かさない）。
 class ReaderOverlap extends InheritedWidget {
   /// コンストラクタ。
-  const ReaderOverlap({required this.top, required super.child, super.key});
+  const ReaderOverlap({
+    required this.top,
+    required super.child,
+    this.bottom = 0,
+    super.key,
+  });
 
   /// 操作バーを出したとき、本文（[ReaderContentInsets] の内側）の上の端から
   /// 重なる高さ。
   final double top;
+
+  /// 読み上げ中の帯のために、本文の下に空ける高さ。
+  final double bottom;
+
+  /// 読み上げ中の帯のために、本文の下に空ける高さ。読書画面の枠の外では 0。
+  static double bottomOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReaderOverlap>()?.bottom ?? 0;
 
   /// 本文の上の端から、操作バーが重なる高さ。読書画面の枠の外では 0。
   static double topOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReaderOverlap>()?.top ?? 0;
 
   @override
-  bool updateShouldNotify(ReaderOverlap oldWidget) => top != oldWidget.top;
+  bool updateShouldNotify(ReaderOverlap oldWidget) =>
+      top != oldWidget.top || bottom != oldWidget.bottom;
 }
 
 /// 本文を、端末の余白を避けた内側に収める。
 ///
 /// 枠が本文に見せる余白は、端末のバーが隠れているときのもの。端末のバーが
-/// 出入りしても変わらないので、本文は動かない。
+/// 出入りしても変わらないので、本文は動かない。読み上げ中は、帯に隠れない
+/// よう、下をそのぶん空ける。
 class ReaderContentInsets extends StatelessWidget {
   /// コンストラクタ。
   const ReaderContentInsets({required this.child, super.key});
@@ -354,7 +396,12 @@ class ReaderContentInsets extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SafeArea(child: child);
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.only(bottom: ReaderOverlap.bottomOf(context)),
+      child: child,
+    ),
+  );
 }
 
 /// バーを、端末の左右の余白を避けた内側に収める。

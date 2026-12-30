@@ -28,6 +28,7 @@ import 'package:novelty/screens/settings/reader_settings_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/request_pacer.dart';
 import 'package:novelty/utils/settings_provider.dart';
+import 'package:novelty/utils/tablet_trial.dart';
 import 'package:novelty/widgets/gesture_shield.dart';
 import 'package:novelty/widgets/novel_content.dart';
 import 'package:novelty/widgets/persistent_page_storage.dart';
@@ -88,6 +89,7 @@ class NovelPage extends HookConsumerWidget {
       reduceReaderChrome,
       initialState: ReaderChrome(
         controlsVisible:
+            tabletTrial ||
             KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
       ),
       initialAction: ReaderIntent.none,
@@ -643,13 +645,23 @@ class NovelPage extends HookConsumerWidget {
                 controlsVisible: chrome.state.controlsVisible,
                 onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
-              // 読み上げ中（一時停止中を含む）は操作ボタンを出す
+              // 読み上げ中（一時停止中を含む）は、今の文の帯を出す
               readAloudBar: switch (readAloud.value) {
                 final controller? when controller.isActive => ReadAloudBar(
                   controller: controller,
                 ),
                 _ => null,
               },
+              readAloudTools: !chrome.state.controlsVisible
+                  ? null
+                  : switch (readAloud.value) {
+                      final controller? when controller.isActive =>
+                        ReadAloudTools(controller: controller),
+                      _ => ReadAloudStartButton(
+                        onPressed: () =>
+                            unawaited(onReadAloudPressed(settings)),
+                      ),
+                    },
             );
           },
           loading: () => Scaffold(

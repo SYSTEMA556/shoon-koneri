@@ -45,7 +45,16 @@ jobs:
       - name: Render
         env:
           NOVELTY_SCREENSHOTS: '1'
-        run: flutter test --update-goldens --reporter expanded test/screenshots
+        run: flutter test --update-goldens --reporter expanded --name 'タブレット試験' test/screenshots
+
+      # お試しの枝だけ：小さくした画像を記録に書き出し、離れた所から見た目を確かめる
+      - name: Print small copies
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null
+          for f in test/screenshots/goldens/6*_trial_*.png; do
+            convert "$f" -resize 25% -quality 60 /tmp/s.jpg
+            echo "IMG $(basename "$f") $(base64 -w0 /tmp/s.jpg)"
+          done
 
       - name: Upload
         if: always()

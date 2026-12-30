@@ -50,7 +50,8 @@ android {
     defaultConfig {
         // 端末の中でのアプリの識別名。変えると別のアプリになり、上書きで更新できず、
         // 本棚も引き継がれない。二度と変えない（ADR-0008）
-        applicationId = "io.github.systema556.shoonkoneri"
+        // お試し版は、ふだんのアプリと並べて入れられるよう別の名前にする（main には入れない）
+        applicationId = "io.github.systema556.shoonkoneri.trial"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // VOICEVOX コア（Android 版）の要件に合わせて下限を上げる
