@@ -17,6 +17,7 @@ import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/widgets/choice_picker.dart';
 import 'package:novelty/widgets/indexed_list.dart';
 import 'package:novelty/widgets/motion.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 import 'package:novelty/widgets/shelf_look.dart';
 
 /// 青空文庫の画面を開く（フォークで追加）。
@@ -214,7 +215,7 @@ class _AozoraBrowserState extends ConsumerState<AozoraBrowser> {
               AozoraLength.tiny => Icons.note_outlined,
               AozoraLength.short => Icons.article_outlined,
               AozoraLength.medium => Icons.book_outlined,
-              AozoraLength.long => Icons.auto_stories_outlined,
+              AozoraLength.long => Icons.import_contacts_outlined,
             },
             label: length.label,
             description: length.description,
@@ -609,7 +610,7 @@ class _ShelfMark extends StatelessWidget {
             child: const CircularProgressIndicator(strokeWidth: 2),
           )
         : Icon(
-            owned ? Icons.check_circle : Icons.download_outlined,
+            owned ? ShelfIcons.filled : ShelfIcons.outlined,
             size: size,
             semanticLabel: owned ? '本棚にあります' : null,
             color: owned ? scheme.primary : null,

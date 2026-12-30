@@ -7,6 +7,7 @@ import 'package:novelty/models/novel_info.dart';
 import 'package:novelty/router/router.dart';
 import 'package:novelty/sites/novel_site.dart';
 import 'package:novelty/sites/novel_site_registry.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 
 /// 小説リストのタイルを表示するウィジェット。
 class NovelListTile extends HookWidget {
@@ -183,10 +184,10 @@ class NovelListTile extends HookWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // ライブラリに入れた印（ハートはサイトの評価に見えるので使わない）
+                      // 本棚に入れた印（ハートはサイトの評価に見えるので使わない）
                       if (enrichedData?.isInLibrary ?? false) ...[
                         Icon(
-                          Icons.library_add_check,
+                          ShelfIcons.filled,
                           size: 16,
                           color: Theme.of(context).colorScheme.primary,
                         ),

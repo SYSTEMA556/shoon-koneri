@@ -13,6 +13,7 @@ import 'package:novelty/screens/explore_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/book_cover.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 import 'package:novelty/widgets/shelf_look.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,7 +44,7 @@ void main() {
         find.text('オフラインモード中は検索・ランキングを利用できません'),
         findsOneWidget,
       );
-      expect(find.text('ライブラリに戻る'), findsOneWidget);
+      expect(find.text('本棚に戻る'), findsOneWidget);
     });
 
     testWidgets('オフラインモード中に検索アイコンをタップすると説明が表示される', (tester) async {
@@ -127,8 +128,6 @@ void main() {
       expect(find.text('四半期'), findsOneWidget);
 
       // カクヨムに切り替える
-      await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('カクヨム').last);
       await tester.pumpAndSettle();
 
@@ -153,8 +152,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('青空文庫').last);
       await tester.pumpAndSettle();
       expect(find.text('作品名・作者・よみがな'), findsOneWidget);
@@ -162,8 +159,6 @@ void main() {
       expect(find.byIcon(Icons.filter_list), findsNothing);
 
       // 元のサイトへ戻れる
-      await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('小説家になろう').last);
       await tester.pumpAndSettle();
       expect(find.text('四半期'), findsOneWidget);
@@ -200,14 +195,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('青空文庫').last);
       await tester.pumpAndSettle();
       expect(find.byType(BookCover), findsWidgets);
       expect(find.byType(ListTile), findsNothing);
       // 本棚にある1冊は印だけ、ほかは入れるボタン
-      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(ShelfIcons.filled), findsOneWidget);
       expect(find.byTooltip('本棚に入れる'), findsWidgets);
       expect(tester.takeException(), isNull);
 
@@ -259,8 +252,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       Future<void> pick(String site) async {
-        await tester.tap(find.byKey(const Key('app_bar_source_dropdown')));
-        await tester.pumpAndSettle();
         await tester.tap(find.text(site).last);
         await tester.pumpAndSettle();
       }

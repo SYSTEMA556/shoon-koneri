@@ -54,6 +54,7 @@ import 'package:novelty/screens/library_page.dart';
 import 'package:novelty/screens/more_page.dart';
 import 'package:novelty/screens/scaffold_page.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
+import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/utils/font_family.dart';
 import 'package:novelty/widgets/book_cover.dart';
@@ -61,6 +62,7 @@ import 'package:novelty/widgets/cover_title_size.dart';
 import 'package:novelty/widgets/motion.dart';
 import 'package:novelty/widgets/novel_card.dart';
 import 'package:novelty/widgets/novel_cover_grid.dart';
+import 'package:novelty/widgets/popular_novels.dart';
 import 'package:novelty/widgets/shelf_look.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -1096,8 +1098,12 @@ void main() {
         brightness: dark ? Brightness.dark : Brightness.light,
         logicalSize: size,
         then: (t) async {
-          await t.tap(find.byKey(const Key('app_bar_source_dropdown')));
-          await t.pump(const Duration(seconds: 1));
+          // 広い画面では札が並ぶので、開かずに選べる
+          final dropdown = find.byKey(const Key('app_bar_source_dropdown'));
+          if (dropdown.evaluate().isNotEmpty) {
+            await t.tap(dropdown);
+            await t.pump(const Duration(seconds: 1));
+          }
           await t.tap(find.text('青空文庫').last);
           await t.pump(const Duration(seconds: 1));
           for (var i = 0; i < 4; i++) {
@@ -1247,6 +1253,63 @@ void main() {
 
   screen('データとストレージ', (tester) async {
     await shoot(tester, '20_data_storage', const DataStoragePage());
+  });
+
+  screen('本棚まわり 本棚', (tester) async {
+    await shoot(
+      tester,
+      '66_shelf_tablet',
+      ShoonAdaptiveShell(
+        selectedIndex: 0,
+        onSelected: (_) {},
+        child: const LibraryPage(),
+      ),
+      logicalSize: const Size(1280, 800),
+    );
+  });
+
+  for (final (name, size) in const [
+    ('67_popular_wide', Size(1280, 800)),
+    ('68_popular_phone', Size(393, 852)),
+  ]) {
+    screen('本棚まわり $name', (tester) async {
+      await shoot(
+        tester,
+        name,
+        Scaffold(
+          body: ListView(
+            children: [
+              PopularNovelsView(
+                source: NovelSource.narou,
+                novels: [
+                  for (var i = 0; i < 12; i++)
+                    NovelInfo(
+                      ncode: 'n000${i}a',
+                      title: i.isEven
+                          ? '見本の連載作品、題名が長くなって二行にわたる場合'
+                          : '見本の短編作品',
+                      writer: '見本の作者',
+                      novelType: i.isEven ? 1 : 2,
+                      end: i.isEven ? 1 : 0,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        logicalSize: size,
+      );
+    });
+  }
+
+  screen('本棚まわり 見つける', (tester) async {
+    await shoot(
+      tester,
+      '69_explore_tablet',
+      const ExplorePage(),
+      logicalSize: const Size(800, 1280),
+      then: (t) => t.tap(find.text('青空文庫')),
+    );
   });
 
   screen('Web小説タブ（空）', (tester) async {
