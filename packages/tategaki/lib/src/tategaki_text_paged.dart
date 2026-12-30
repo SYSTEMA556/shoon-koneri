@@ -66,7 +66,7 @@ class TategakiTextPaged extends StatefulWidget {
   /// [highlight] が別のページに移ったら自動でページをめくるか
   final bool followHighlight;
 
-  /// 表示幅の変更でページが再分割されても、読み始めの要素を維持する。
+  /// 表示の大きさの変更でページが再分割されても、読み始めの要素を維持する。
   final bool preservePositionOnResize;
 
   /// ページ分割が終わったとき、総ページ数を知らせる
@@ -240,7 +240,7 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
         _cachedHeight != widget.height ||
         _cachedPadding != widget.padding ||
         _cachedStyle != textStyle) {
-      // 幅を変える前のページの読み始めを、再分割後のページで探す。
+      // 大きさを変える前のページの読み始めを、再分割後のページで探す。
       // 読み上げが進行中なら、表示中の文を優先する。
       int? anchor;
       final previous = _pages;
@@ -248,7 +248,8 @@ class _TategakiTextPagedState extends State<TategakiTextPaged> {
       if (widget.preservePositionOnResize &&
           previous != null &&
           previous.isNotEmpty &&
-          _cachedWidth != widget.width &&
+          (_cachedWidth != widget.width ||
+              _cachedHeight != widget.height) &&
           identical(_cachedElements, widget.elements) &&
           controller.hasClients) {
         final page = controller.page?.round();

@@ -112,6 +112,22 @@ void main() {
       );
     });
 
+    testWidgets('読み上げ中は、本文を帯の上で終わらせ、終えたら元に戻す', (tester) async {
+      await pumpFrame(tester, readAloud: true);
+      expect(
+        contentRect(tester).bottom,
+        tester.getRect(find.byKey(readAloudKey)).top - 8,
+      );
+
+      // 操作バーを出しても、本文の枠は動かない
+      final reading = contentRect(tester);
+      await pumpFrame(tester, readAloud: true, controlsVisible: true);
+      expect(contentRect(tester), reading);
+
+      await pumpFrame(tester);
+      expect(contentRect(tester).bottom, 800);
+    });
+
     testWidgets('読み上げの操作が無ければ、置かない', (tester) async {
       await pumpFrame(tester);
 

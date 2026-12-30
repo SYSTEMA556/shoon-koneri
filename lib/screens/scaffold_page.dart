@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:novelty/koneri_guide/koneri_guide.dart';
 import 'package:novelty/router/router.dart';
 import 'package:novelty/theme/novelty_design.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 
 /// アプリのルートを切り替えるシェル。
 class ScaffoldPage extends StatelessWidget {
@@ -68,7 +69,7 @@ class ShoonAdaptiveShell extends StatefulWidget {
 
 class _ShoonAdaptiveShellState extends State<ShoonAdaptiveShell> {
   static const List<(IconData, IconData, String)> _items = [
-    (Icons.auto_stories_outlined, Icons.auto_stories, 'ライブラリ'),
+    (ShelfIcons.outlined, ShelfIcons.filled, '本棚'),
     (Icons.explore_outlined, Icons.explore, '見つける'),
     (Icons.history, Icons.history, '履歴'),
     (Icons.more_horiz, Icons.more_horiz, 'もっと'),

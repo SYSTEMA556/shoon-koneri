@@ -15,6 +15,7 @@ import 'package:novelty/aozora/aozora_text.dart';
 import 'package:novelty/local_library/data/local_library_providers.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/book_cover.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
@@ -319,7 +320,7 @@ void main() {
       await tester.pump();
       expect(find.byType(BookCover), findsOneWidget);
       await tester.tap(find.byTooltip('本棚に入れる'));
-      await waitFor(find.byIcon(Icons.check_circle));
+      await waitFor(find.byIcon(ShelfIcons.filled));
       await waitFor(find.textContaining('本棚に入れました'));
       expect(client.asked.last, endsWith('789_ruby_5639.zip'));
     });

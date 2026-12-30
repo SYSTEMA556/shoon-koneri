@@ -45,6 +45,7 @@ import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reading_records/reading_journal.dart';
 import 'package:novelty/reading_records/ui/reading_record_tab.dart';
 import 'package:novelty/router/router.dart';
@@ -54,6 +55,7 @@ import 'package:novelty/screens/library_page.dart';
 import 'package:novelty/screens/more_page.dart';
 import 'package:novelty/screens/scaffold_page.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
+import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/utils/font_family.dart';
 import 'package:novelty/widgets/book_cover.dart';
@@ -61,6 +63,7 @@ import 'package:novelty/widgets/cover_title_size.dart';
 import 'package:novelty/widgets/motion.dart';
 import 'package:novelty/widgets/novel_card.dart';
 import 'package:novelty/widgets/novel_cover_grid.dart';
+import 'package:novelty/widgets/popular_novels.dart';
 import 'package:novelty/widgets/shelf_look.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -714,6 +717,150 @@ void main() {
     );
   });
 
+  for (final (name, size, talking) in const [
+    ('60_trial_start_tall', Size(800, 1280), false),
+    ('61_trial_start_wide', Size(1280, 800), false),
+    ('62_trial_player', Size(800, 1280), true),
+  ]) {
+    screen('タブレット試験 $name', (tester) async {
+      final controller = _listeningController();
+      addTearDown(controller.dispose);
+      await shoot(
+        tester,
+        name,
+        LocalTextReaderPage(
+          title: '春の図書室',
+          elements: [
+            for (var i = 0; i < 30; i++) ...[
+              PlainText('　春の午後、古い図書室の窓を開けた。'),
+              NewLine(),
+            ],
+          ],
+          sharedReadAloud: controller,
+        ),
+        logicalSize: size,
+        prefs: const {'is_vertical': true},
+        then: (t) async {
+          if (talking) {
+            unawaited(controller.playFrom(80));
+            await controller.pause();
+          } else {
+            await t.tapAt(size.center(Offset.zero));
+          }
+        },
+      );
+    });
+  }
+
+  screen('タブレット試験 本棚', (tester) async {
+    await shoot(
+      tester,
+      '64_trial_shelf',
+      ShoonAdaptiveShell(
+        selectedIndex: 0,
+        onSelected: (_) {},
+        child: const LibraryPage(),
+      ),
+      logicalSize: const Size(1280, 800),
+    );
+  });
+
+  for (final (name, size) in const [
+    ('66_trial_popular_wide', Size(1280, 800)),
+    ('67_trial_popular_phone', Size(393, 852)),
+  ]) {
+    screen('タブレット試験 $name', (tester) async {
+      await shoot(
+        tester,
+        name,
+        Scaffold(
+          body: ListView(
+            children: [
+              PopularNovelsView(
+                source: NovelSource.narou,
+                novels: [
+                  for (var i = 0; i < 12; i++)
+                    NovelInfo(
+                      ncode: 'n000${i}a',
+                      title: i.isEven
+                          ? '見本の連載作品、題名が長くなって二行にわたる場合'
+                          : '見本の短編作品',
+                      writer: '見本の作者',
+                      novelType: i.isEven ? 1 : 2,
+                      end: i.isEven ? 1 : 0,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        logicalSize: size,
+      );
+    });
+  }
+
+  screen('タブレット試験 見つける', (tester) async {
+    await shoot(
+      tester,
+      '65_trial_explore',
+      const ExplorePage(),
+      logicalSize: const Size(800, 1280),
+      then: (t) => t.tap(find.text('青空文庫')),
+    );
+  });
+
+  screen('タブレット試験 読みを直す', (tester) async {
+    final controller = _listeningController();
+    addTearDown(controller.dispose);
+    await shoot(
+      tester,
+      '63_trial_fix',
+      Scaffold(
+        body: Center(child: ReadAloudTools(controller: controller)),
+      ),
+      logicalSize: const Size(800, 1280),
+      then: (t) async {
+        await t.tap(find.text('読みを直す'));
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        await t.tap(find.text('坂道'));
+      },
+    );
+  });
+
+  for (final (name, controls) in const [
+    ('68_trial_reading', false),
+    ('69_trial_reading_tools', true),
+  ]) {
+    screen('タブレット試験 $name', (tester) async {
+      final controller = _listeningController();
+      addTearDown(controller.dispose);
+      await shoot(
+        tester,
+        name,
+        ReaderFrame(
+          background: const Color(0xFFFBF4E6),
+          controlsVisible: controls,
+          controls: AppBar(title: const Text('見本の話')),
+          content: ReaderContentInsets(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                List.filled(40, '雨あがりの坂道を、ゆっくりと上っていく。').join(),
+                style: const TextStyle(fontSize: 20, height: 1.8),
+              ),
+            ),
+          ),
+          positionBar: const SizedBox(height: 48),
+          readAloudBar: ReadAloudBar(controller: controller),
+          readAloudTools: controls
+              ? ReadAloudTools(controller: controller)
+              : null,
+        ),
+      );
+    });
+  }
+
   screen('小さな再生バー', (tester) async {
     final controller = _listeningController();
     addTearDown(controller.dispose);
@@ -1096,8 +1243,12 @@ void main() {
         brightness: dark ? Brightness.dark : Brightness.light,
         logicalSize: size,
         then: (t) async {
-          await t.tap(find.byKey(const Key('app_bar_source_dropdown')));
-          await t.pump(const Duration(seconds: 1));
+          // 広い画面では札が並ぶので、開かずに選べる
+          final dropdown = find.byKey(const Key('app_bar_source_dropdown'));
+          if (dropdown.evaluate().isNotEmpty) {
+            await t.tap(dropdown);
+            await t.pump(const Duration(seconds: 1));
+          }
           await t.tap(find.text('青空文庫').last);
           await t.pump(const Duration(seconds: 1));
           for (var i = 0; i < 4; i++) {

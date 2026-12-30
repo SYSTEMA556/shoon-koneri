@@ -188,7 +188,7 @@ void main() {
       );
     });
 
-    testWidgets('オフラインモード中は一括ダウンロードメニューが無効化される', (tester) async {
+    testWidgets('オフラインモード中は全話のダウンロードを断って理由を伝える', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -222,14 +222,10 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // AppBarのポップアップメニューを開く
-      await tester.tap(find.byIcon(Icons.more_vert));
+      final download = find.text('全話をダウンロード');
+      await tester.ensureVisible(download);
       await tester.pumpAndSettle();
-
-      expect(find.text('一括ダウンロード'), findsOneWidget);
-
-      // 無効化されているメニューをタップ
-      await tester.tap(find.text('一括ダウンロード'));
+      await tester.tap(download);
       await tester.pumpAndSettle();
 
       expect(
@@ -273,7 +269,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'ライブラリに追加'),
+        find.widgetWithText(FilledButton, '本棚に入れる'),
       );
       expect(button.enabled, isTrue);
     });
@@ -380,6 +376,11 @@ void main() {
     testWidgets('カクヨム作品のエピソード一覧で話数が目次順連番で表示される', (
       tester,
     ) async {
+      // 目次の3話目まで、送らずに見える高さにする
+      tester.view
+        ..physicalSize = const Size(800, 1280)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       const kakuyomuWorkId = '1177354054891139802';
       const kakuyomuEpisodeId = '1177354054891141560';
 
