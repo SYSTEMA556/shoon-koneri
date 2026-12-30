@@ -27,6 +27,7 @@ void main() {
     WidgetTester tester, {
     int? highlightStart,
     bool followHighlight = true,
+    double height = 200,
   }) => tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -36,13 +37,14 @@ void main() {
             style: style,
             child: SizedBox(
               width: 300,
-              height: 200,
+              height: height,
               child: TategakiTextPaged(
                 elements,
                 width: 300,
-                height: 200,
+                height: height,
                 controller: controller,
                 followHighlight: followHighlight,
+                preservePositionOnResize: true,
                 onPageCountChanged: (count) => pageCount = count,
                 highlight: highlightStart == null
                     ? null
@@ -141,5 +143,21 @@ void main() {
 
   testWidgets('付いていかない設定なら、めくらない', (tester) async {
     expect(await pageAfter(tester, start: 432, followHighlight: false), 0);
+  });
+
+  testWidgets('高さが変わっても、開いていたページの読み始めを保つ', (tester) async {
+    await pumpPaged(tester);
+    await tester.pump();
+    controller.jumpToPage(2);
+    await tester.pump();
+
+    // 1列が 6 文字、1ページが 108 文字になる。432 番は 5 ページ目（4）
+    await pumpPaged(tester, height: 100);
+    await tester.pumpAndSettle();
+    expect(controller.page, 4);
+
+    await pumpPaged(tester);
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
   });
 }

@@ -45,6 +45,7 @@ import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reading_records/reading_journal.dart';
 import 'package:novelty/reading_records/ui/reading_record_tab.dart';
 import 'package:novelty/router/router.dart';
@@ -713,6 +714,93 @@ void main() {
       },
     );
   });
+
+  for (final (name, size, talking) in const [
+    ('60_read_aloud_start_tall', Size(800, 1280), false),
+    ('61_read_aloud_start_wide', Size(1280, 800), false),
+    ('62_read_aloud_vertical', Size(800, 1280), true),
+  ]) {
+    screen('読み上げ $name', (tester) async {
+      final controller = _listeningController();
+      addTearDown(controller.dispose);
+      await shoot(
+        tester,
+        name,
+        LocalTextReaderPage(
+          title: '春の図書室',
+          elements: [
+            for (var i = 0; i < 30; i++) ...[
+              PlainText('　春の午後、古い図書室の窓を開けた。'),
+              NewLine(),
+            ],
+          ],
+          sharedReadAloud: controller,
+        ),
+        logicalSize: size,
+        prefs: const {'is_vertical': true},
+        then: (t) async {
+          if (talking) {
+            unawaited(controller.playFrom(80));
+            await controller.pause();
+          } else {
+            await t.tapAt(size.center(Offset.zero));
+          }
+        },
+      );
+    });
+  }
+
+  screen('読み上げ 読みを直す', (tester) async {
+    final controller = _listeningController();
+    addTearDown(controller.dispose);
+    await shoot(
+      tester,
+      '63_read_aloud_fix',
+      Scaffold(
+        body: Center(child: ReadAloudTools(controller: controller)),
+      ),
+      logicalSize: const Size(800, 1280),
+      then: (t) async {
+        await t.tap(find.text('読みを直す'));
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        await t.tap(find.text('坂道'));
+      },
+    );
+  });
+
+  for (final (name, controls) in const [
+    ('64_read_aloud_reading', false),
+    ('65_read_aloud_tools', true),
+  ]) {
+    screen('読み上げ $name', (tester) async {
+      final controller = _listeningController();
+      addTearDown(controller.dispose);
+      await shoot(
+        tester,
+        name,
+        ReaderFrame(
+          background: const Color(0xFFFBF4E6),
+          controlsVisible: controls,
+          controls: AppBar(title: const Text('見本の話')),
+          content: ReaderContentInsets(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                List.filled(40, '雨あがりの坂道を、ゆっくりと上っていく。').join(),
+                style: const TextStyle(fontSize: 20, height: 1.8),
+              ),
+            ),
+          ),
+          positionBar: const SizedBox(height: 48),
+          readAloudBar: ReadAloudBar(controller: controller),
+          readAloudTools: controls
+              ? ReadAloudTools(controller: controller)
+              : null,
+        ),
+      );
+    });
+  }
 
   screen('小さな再生バー', (tester) async {
     final controller = _listeningController();

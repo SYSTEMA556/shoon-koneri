@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
-import 'package:novelty/read_aloud/speech_direction.dart';
+import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/listening_sheet.dart';
+import 'package:novelty/read_aloud/ui/reading_fix_sheet.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/utils/settings_provider.dart';
-import 'package:novelty/widgets/book_cover.dart';
 import 'package:novelty/widgets/motion.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -45,10 +45,48 @@ void applyReadAloudSettings(
   );
 }
 
-/// 読み上げ中に画面下に出す、小さな再生バー（Audible のミニプレイヤー）。
+/// 読み上げを始める大きなボタン（フォークで追加）。
 ///
-/// 表紙・題名・いま読んでいる文・30秒戻す・再生を1行に並べる。
-/// バーを押すと、全画面の「再生中」画面が開く。
+/// 読み上げていない間、操作バーと一緒に画面の下へ出す。
+/// 絵だけの小さなボタンでは気づきにくいので、文字を付けて目立たせる。
+class ReadAloudStartButton extends StatelessWidget {
+  /// コンストラクタ。
+  const ReadAloudStartButton({required this.onPressed, super.key});
+
+  /// 押したとき（どこから読むかを選ぶシートを出す）。
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).shortestSide >= 600;
+    return Align(
+      alignment: Alignment.bottomCenter,
+      heightFactor: 1,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: NoveltyStage.surface,
+          foregroundColor: NoveltyStage.accent,
+          elevation: 6,
+          minimumSize: Size(wide ? 260 : 200, wide ? 72 : 56),
+          textStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: wide ? 24 : 18,
+            fontWeight: FontWeight.w700,
+          ),
+          shape: const StadiumBorder(),
+        ),
+        icon: Icon(Icons.play_arrow_rounded, size: wide ? 40 : 30),
+        label: const Text('読み上げ'),
+        onPressed: onPressed,
+      ),
+    );
+  }
+}
+
+/// 読み上げ中に画面の下に出す帯（フォークで追加）。
+///
+/// 今読んでいる文と、一時停止・30秒戻す・終えるだけを置く。読んでいる間は
+/// 消さない。文の長さで高さが変わると本文の枠も動いてしまうので、
+/// いつも2行ぶんの高さを取る。押すと、全画面の「再生中」画面が開く。
 class ReadAloudBar extends StatelessWidget {
   /// コンストラクタ。
   const ReadAloudBar({required this.controller, super.key});
@@ -58,162 +96,173 @@ class ReadAloudBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final c = controller;
     final position = listeningProgress(c.document, c.index, c.speed).fraction;
-    final direction = c.acting > 0 ? c.currentDirection : null;
-    final scope = c.dictionaryScope ?? '';
-    final seed = scope.startsWith('local')
-        ? 'local:${c.mediaSubtitle ?? ''}'
-        : (c.mediaTitle ?? scope);
-    final bar = Theme(
-      data: NoveltyStage.theme(
-        fontFamily: theme.textTheme.bodyMedium?.fontFamily,
-      ),
-      child: Material(
-        elevation: 8,
-        shadowColor: Colors.black54,
-        borderRadius: BorderRadius.circular(NoveltyRadius.m),
-        color: NoveltyStage.surface,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => unawaited(showListeningSheet(context, c)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 本全体のうち、どこまで読み上げたか
-              LinearProgressIndicator(
-                value: position,
-                minHeight: 3,
-                color: NoveltyStage.accent,
-                backgroundColor: NoveltyStage.surfaceHigh,
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-                child: Row(
-                  children: [
-                    BookSpine(
-                      title: c.mediaTitle ?? '朗読',
-                      colorSeed: seed,
-                      coverKey: c.dictionaryScope,
-                    ),
-                    const SizedBox(width: NoveltySpace.m),
-                    Expanded(
-                      child: Tooltip(
-                        message: '朗読プレイヤーを開く',
-                        child: _BarTitle(controller: c, role: direction),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.replay_30),
-                      color: NoveltyStage.text,
-                      tooltip: '約30秒戻る',
-                      onPressed: () => unawaited(c.seekBySeconds(-30)),
-                    ),
-                    SizedBox.square(
-                      dimension: 48,
-                      child: IconButton.filled(
-                        iconSize: 28,
-                        style: IconButton.styleFrom(
-                          backgroundColor: NoveltyStage.accent,
-                          foregroundColor: NoveltyStage.onAccent,
-                        ),
-                        icon: PlayPauseIcon(playing: c.isPlaying),
-                        tooltip: c.isPlaying ? '一時停止' : '再開',
-                        onPressed: () => unawaited(
-                          c.isPlaying ? c.pause() : c.resume(),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      color: NoveltyStage.textDim,
-                      tooltip: '読み上げを終える',
-                      onPressed: () => unawaited(c.stop()),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return _Panel(
+      onTap: () => unawaited(showListeningSheet(context, c)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 本全体のうち、どこまで読み上げたか
+          LinearProgressIndicator(
+            value: position,
+            minHeight: 3,
+            color: NoveltyStage.accent,
+            backgroundColor: NoveltyStage.surfaceHigh,
           ),
-        ),
-      ),
-    );
-    return Align(
-      alignment: Alignment.bottomCenter,
-      heightFactor: 1,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: bar,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 0, 6),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 48,
+                  child: IconButton.filled(
+                    iconSize: 28,
+                    style: IconButton.styleFrom(
+                      backgroundColor: NoveltyStage.accent,
+                      foregroundColor: NoveltyStage.onAccent,
+                    ),
+                    icon: PlayPauseIcon(playing: c.isPlaying),
+                    tooltip: c.isPlaying ? '一時停止' : '再開',
+                    onPressed: () => unawaited(
+                      c.isPlaying ? c.pause() : c.resume(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: NoveltySpace.m),
+                Expanded(
+                  child: Tooltip(
+                    message: '朗読プレイヤーを開く',
+                    child: _NowReading(controller: c),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.replay_30),
+                  color: NoveltyStage.text,
+                  tooltip: '約30秒戻る',
+                  onPressed: () => unawaited(c.seekBySeconds(-30)),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  color: NoveltyStage.textDim,
+                  tooltip: '読み上げを終える',
+                  onPressed: () => unawaited(c.stop()),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 小さな再生バーの文字（題名と、いま読んでいる文・役）。
-class _BarTitle extends StatelessWidget {
-  const _BarTitle({required this.controller, this.role});
+/// 読み上げ中の、ときどき使う操作（フォークで追加）。
+///
+/// 本文を押して操作バーを出したときだけ、帯の上に出す。
+class ReadAloudTools extends StatelessWidget {
+  /// コンストラクタ。
+  const ReadAloudTools({required this.controller, super.key});
 
+  /// 読み上げの操作対象。
   final ReadAloudController controller;
-  final SpeechDirection? role;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final direction = role;
-    final now = controller.currentSegment?.text.trim() ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          controller.mediaTitle ?? '朗読',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: NoveltyStage.text,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Row(
+    final c = controller;
+    return _Panel(
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: NoveltySpace.s,
           children: [
-            // 今の文をどう演じているか（演技を切っているときは出さない）
-            if (direction != null) ...[
-              Flexible(
-                child: Text(
-                  direction.emotion == SpeechEmotion.neutral
-                      ? direction.role.label
-                      : '${direction.role.label}・${direction.emotion.label}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: NoveltyStage.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              // VOICEVOX が使えず端末の声で読んでいるときは知らせる
-              child: ValueListenableBuilder<String?>(
-                valueListenable: VoicevoxEngine.lastError,
-                builder: (context, error, _) => Text(
-                  error == null ? now : 'VOICEVOX 失敗→端末の声',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: error == null
-                        ? NoveltyStage.textDim
-                        : theme.colorScheme.error,
-                  ),
-                ),
-              ),
+            TextButton.icon(
+              icon: const Icon(Icons.speed),
+              label: Text('速さ ${readingSpeedLabel(c.speed)}'),
+              onPressed: () => unawaited(showSpeedSheet(context, c)),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('読みを直す'),
+              onPressed: () => unawaited(showReadingFixSheet(context, c)),
             ),
           ],
         ),
-      ],
+      ),
+    );
+  }
+}
+
+/// 読み上げの操作を載せる、角の丸い暗い板。
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomCenter,
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: Theme(
+        data: NoveltyStage.theme(
+          fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+        ),
+        child: Material(
+          elevation: 4,
+          shadowColor: Colors.black54,
+          borderRadius: BorderRadius.circular(NoveltyRadius.m),
+          color: NoveltyStage.surface,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: onTap, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+/// 今読んでいる文（いつも2行ぶんの高さを取る）。
+class _NowReading extends StatelessWidget {
+  const _NowReading({required this.controller});
+
+  static const double _fontSize = 15;
+  static const double _lineHeight = 1.4;
+
+  final ReadAloudController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = controller.currentSegment?.text.trim() ?? '';
+    final fontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
+    return SizedBox(
+      height: (fontSize * _lineHeight * 2).ceilToDouble() + 2,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        // VOICEVOX が使えず端末の声で読んでいるときは知らせる
+        child: ValueListenableBuilder<String?>(
+          valueListenable: VoicevoxEngine.lastError,
+          builder: (context, error, _) => Text(
+            error == null ? now : 'VOICEVOX 失敗→端末の声',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            strutStyle: const StrutStyle(
+              fontSize: _fontSize,
+              height: _lineHeight,
+              forceStrutHeight: true,
+            ),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: _fontSize,
+              height: _lineHeight,
+              color: error == null
+                  ? NoveltyStage.text
+                  : Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

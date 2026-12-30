@@ -260,6 +260,24 @@ class _TategakiTextState extends State<TategakiText> {
         !identical(_cachedElements, widget.elements) ||
         _cachedHeight != widget.height ||
         _cachedStyle != style) {
+      // 高さだけが変わったら（読み上げの帯の出入りなど）、列を組み直した
+      // あとも、読み始め側に見えていた文字を同じ所に置く
+      final previous = _engine;
+      if (previous != null &&
+          identical(_cachedElements, widget.elements) &&
+          _cachedHeight != widget.height &&
+          _scrollController.hasClients &&
+          _scrollController.position.pixels > 0) {
+        final first = ColumnStrip.firstVisibleElement(
+          _scrollController.position.pixels,
+          _columnsOf(previous),
+        );
+        if (first != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _revealElement(first, jump: true);
+          });
+        }
+      }
       _engine = TategakiColumnEngine(
         elements: widget.elements,
         maxHeight: widget.height,

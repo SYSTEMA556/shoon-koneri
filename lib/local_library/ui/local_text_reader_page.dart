@@ -436,10 +436,26 @@ class LocalTextReaderPage extends HookConsumerWidget {
         controlsVisible: chrome.state.controlsVisible,
         onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
       ),
-      // 読み上げ中（一時停止中を含む）は操作ボタンを出す
+      // 読み上げ中（一時停止中を含む）は、今の文の帯を出す
       readAloudBar: readAloud.isActive
           ? ReadAloudBar(controller: readAloud)
           : null,
+      readAloudTools: !chrome.state.controlsVisible
+          ? null
+          : readAloud.isActive
+          ? ReadAloudTools(controller: readAloud)
+          : ReadAloudStartButton(
+              onPressed: () => unawaited(
+                _startReadAloud(
+                  context,
+                  ref,
+                  readAloud,
+                  navigation,
+                  isVertical: isVertical,
+                  isPageFlip: isPageFlip,
+                ),
+              ),
+            ),
     );
   }
 
