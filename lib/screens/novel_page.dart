@@ -654,27 +654,18 @@ class NovelPage extends HookConsumerWidget {
                 controlsVisible: chrome.state.controlsVisible,
                 onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
-              // 読み上げ中（一時停止中を含む）は、今の文の帯を出す。
-              // 読み上げていなければ、同じ場所に始めるボタンを置く
-              readAloudBar: switch (readAloud.value) {
-                final controller? when controller.isActive => ReadAloudBar(
-                  controller: controller,
-                ),
-                _ when settings.readAloudButton => ReadAloudStartButton(
-                  onPressed: () => unawaited(onReadAloudPressed(settings)),
-                  onLongPress: () => unawaited(
-                    onReadAloudPressed(settings, choose: true),
-                  ),
-                ),
-                _ => null,
-              },
+              // 読み上げを始めるボタン。押すと、同じ場所で板に開き、
+              // 読み上げ中（一時停止中を含む）は出したままにする
+              readAloudBar: isReading || settings.readAloudButton
+                  ? ReadAloudDock(
+                      controller: readAloud.value,
+                      onStart: () => unawaited(onReadAloudPressed(settings)),
+                      onChooseStart: () => unawaited(
+                        onReadAloudPressed(settings, choose: true),
+                      ),
+                    )
+                  : null,
               readAloudBarHeight: readAloudBandHeight(context),
-              readAloudTools: switch (readAloud.value) {
-                final controller?
-                    when controller.isActive && chrome.state.controlsVisible =>
-                  ReadAloudTools(controller: controller),
-                _ => null,
-              },
             );
           },
           loading: () => Scaffold(

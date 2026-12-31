@@ -1,4 +1,4 @@
-/// 「読みを直す」シート（フォークで追加）。
+/// 「よみがなを修正」シート（フォークで追加）。
 ///
 /// 開くと読み上げを止め、今の文と1つ前の文を大きく出す。直したい言葉を押して、
 /// 読みを打つだけで登録できる。保存すると、その言葉のある文から読み直す。
@@ -31,7 +31,7 @@ List<({String text, bool isWord})> splitFixableWords(String sentence) {
   return parts;
 }
 
-/// 「読みを直す」シートを出す。
+/// 「よみがなを修正」シートを出す。
 Future<void> showReadingFixSheet(
   BuildContext context,
   ReadAloudController controller,
@@ -165,7 +165,7 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
             children: [
               Expanded(
                 child: Text(
-                  '読みを直す',
+                  'よみがなを修正',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),

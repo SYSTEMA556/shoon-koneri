@@ -62,10 +62,10 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: ReadAloudTools(controller: controller)),
+        home: Scaffold(body: ReadAloudBar(controller: controller)),
       ),
     );
-    await tester.tap(find.text('読みを直す'));
+    await tester.tap(find.text('よみがなを修正'));
     await tester.pumpAndSettle();
     // ひとつ前の文の言葉も選べる
     expect(find.text('風'), findsOneWidget);
