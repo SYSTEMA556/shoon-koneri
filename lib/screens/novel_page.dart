@@ -95,7 +95,8 @@ class NovelPage extends HookConsumerWidget {
     // 「読み上げボタンをいつも見せる」なら、画面の下（読み上げ・位置バー・
     // 端末のナビゲーションバー）は出したままにする。状態バーは出し入れ
     // しない（出し入れで画面の大きさが変わる端末でも、本文を動かさない）
-    final pinsBottom = ref.watch(settingsProvider).value?.readAloudButton ?? true;
+    final pinsBottom =
+        ref.watch(settingsProvider).value?.readAloudButton ?? true;
     // そうでなければ、読んでいる間は端末のバーを隠し、操作バーを出している
     // 間は一緒に出す
     useReaderSystemBars(
