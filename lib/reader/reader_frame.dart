@@ -341,7 +341,7 @@ class _PositionBarOverlay extends StatelessWidget {
                 constraints: const BoxConstraints(
                   maxWidth: ReaderFrame.toolsMaxWidth,
                 ),
-                child: child,
+                child: SizedBox(width: double.infinity, child: child),
               ),
             ),
           ),
