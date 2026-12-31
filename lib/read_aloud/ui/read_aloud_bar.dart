@@ -121,11 +121,7 @@ class ReadAloudDock extends StatefulWidget {
 
 class _ReadAloudDockState extends State<ReadAloudDock>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _open = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 760),
-    reverseDuration: const Duration(milliseconds: 380),
-  )..addStatusListener(_onStatus);
+  late final AnimationController _open;
   bool _wasActive = false;
 
   // 話が替わるなどで操作対象が無くなっても、閉じる動きの間は前のものを出す
@@ -148,6 +144,17 @@ class _ReadAloudDockState extends State<ReadAloudDock>
     } else {
       unawaited(active ? _open.forward() : _open.reverse());
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 一度も読み上げずに閉じることもあるので、必ずここで作っておく
+    _open = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 760),
+      reverseDuration: const Duration(milliseconds: 380),
+    )..addStatusListener(_onStatus);
   }
 
   @override
