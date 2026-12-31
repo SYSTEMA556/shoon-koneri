@@ -48,6 +48,12 @@ class ReaderFrame extends HookWidget {
   /// 読み上げの操作と、その下のもの（位置バー、または画面の下の端）との間隔。
   static const double readAloudBarGap = 8;
 
+  /// 画面の下に置く操作（読み上げの板とシークバー）の、いちばん広い幅。
+  ///
+  /// タブレットや横向きでは、画面いっぱいに伸ばさず、ここで止めて中央に
+  /// そろえる。
+  static const double toolsMaxWidth = 560;
+
   /// 操作バーと位置バーが、滑り出てくるのにかける時間。
   static const Duration revealDuration = Duration(milliseconds: 250);
 
@@ -327,7 +333,18 @@ class _PositionBarOverlay extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsets.only(bottom: bottom),
-          child: _SideInsets(child: child),
+          child: _SideInsets(
+            // 地の色は画面の幅いっぱいに塗り、シークバーだけ幅を抑える
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: ReaderFrame.toolsMaxWidth,
+                ),
+                child: child,
+              ),
+            ),
+          ),
         ),
       ),
     );
