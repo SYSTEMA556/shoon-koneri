@@ -568,7 +568,7 @@ void main() {
 
       // 端末のバーが出てきて、余白が届く
       await deviceInsets(tester, barsShown);
-      expect(tester.getSize(bodyOf(2)), frame.size);
+      expect(tester.getRect(bodyOf(2)), frame);
       expect(tester.widget<Text>(pages).data, label);
 
       // 操作バーを隠す。端末のバーも隠れて、余白が 0 に戻る
