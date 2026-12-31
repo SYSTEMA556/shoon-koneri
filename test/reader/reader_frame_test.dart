@@ -440,6 +440,19 @@ void main() {
     });
   });
 
+  testWidgets('タブレットでは、位置バーを広げすぎず中央に置く', (tester) async {
+    await pumpFrame(
+      tester,
+      size: const Size(800, 1280),
+      controlsVisible: true,
+    );
+
+    final bar = tester.getRect(find.byKey(positionKey));
+    expect(bar.width, ReaderFrame.toolsMaxWidth);
+    expect(bar.center.dx, 400);
+    expect(bar.bottom, 1280);
+  });
+
   group('画面の向き', () {
     testWidgets('向きが変わったら、端末の余白を覚え直す', (tester) async {
       await pumpFrame(tester, insets: barsShown);

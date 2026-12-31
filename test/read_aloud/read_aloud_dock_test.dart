@@ -7,6 +7,7 @@ import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
+import 'package:novelty/reader/reader_frame.dart';
 
 class _Silent implements SpeechEngine {
   @override
@@ -120,6 +121,23 @@ void main() {
 
     expect(find.byType(ReadAloudBar), findsNothing);
     expect(find.byType(ReadAloudStartButton), findsOneWidget);
+  });
+
+  testWidgets('タブレットでは、板を広げすぎず中央に置く', (tester) async {
+    await pumpDock(tester, size: const Size(800, 1280));
+    await tester.tap(find.text('読み上げ'));
+    await tester.pumpAndSettle();
+
+    final panel = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(ReadAloudBar),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(panel.width, ReaderFrame.toolsMaxWidth);
+    expect(panel.center.dx, 400);
   });
 
   testWidgets('一度も読み上げずに画面を閉じても、例外を出さない', (tester) async {

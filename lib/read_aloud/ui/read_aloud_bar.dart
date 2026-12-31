@@ -9,6 +9,7 @@ import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/listening_sheet.dart';
 import 'package:novelty/read_aloud/ui/reading_fix_sheet.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
+import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/motion.dart';
@@ -303,7 +304,7 @@ class ReadAloudBar extends StatelessWidget {
     alignment: Alignment.bottomCenter,
     heightFactor: 1,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640),
+      constraints: const BoxConstraints(maxWidth: ReaderFrame.toolsMaxWidth),
       child: SizedBox(
         height: readAloudBandHeight(context),
         child: Theme(
