@@ -793,7 +793,6 @@ void main() {
             ),
           ),
           positionBar: const SizedBox(height: 48),
-          positionBarHeight: 48,
           readAloudBar: ReadAloudBar(controller: controller),
           readAloudBarHeight: 83,
         ),
@@ -801,7 +800,7 @@ void main() {
     });
   }
 
-  // 縦書きの読み上げ中に操作バーを出しても、本文がバーに隠れない
+  // 縦書きの読み上げ中と、操作バーを出したとき（本文は動かない）
   for (final (name, menu) in const [
     ('67_read_aloud_vertical_phone', false),
     ('68_read_aloud_vertical_menu', true),

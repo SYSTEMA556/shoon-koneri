@@ -448,8 +448,6 @@ class LocalTextReaderPage extends HookConsumerWidget {
             )
           : null,
       readAloudBarHeight: readAloudBandHeight(context),
-      positionBarHeight: ReaderPositionBar.height,
-      fitsContent: isVertical,
     );
   }
 

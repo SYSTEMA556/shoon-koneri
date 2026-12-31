@@ -21,7 +21,6 @@ void main() {
     Size size = const Size(400, 800),
     bool controlsVisible = false,
     bool readAloud = false,
-    bool fitsContent = false,
     VoidCallback? onContentTap,
     VoidCallback? onPositionTap,
     // 出し入れの動きが終わるまで進めるか
@@ -59,9 +58,7 @@ void main() {
           readAloudBar: readAloud
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
-          positionBarHeight: 48,
           readAloudBarHeight: 56,
-          fitsContent: fitsContent,
         ),
       ),
     );
@@ -441,47 +438,6 @@ void main() {
       expect(find.byKey(positionKey), findsNothing);
       expect(find.byType(AppBar), findsNothing);
     });
-  });
-
-  group('操作バーを出している間、本文を縮めて収める（縦書き）', () {
-    for (final readAloud in const [false, true]) {
-      testWidgets(readAloud ? '読み上げ中は、板にも隠れない' : '上下のバーに隠れない', (tester) async {
-        await pumpFrame(
-          tester,
-          insets: barsShown,
-          fitsContent: true,
-          readAloud: readAloud,
-        );
-        await pumpFrame(tester, fitsContent: true, readAloud: readAloud);
-        final reading = contentRect(tester);
-        final size = tester.getSize(find.byKey(contentKey));
-
-        await pumpFrame(
-          tester,
-          controlsVisible: true,
-          insets: barsShown,
-          fitsContent: true,
-          readAloud: readAloud,
-        );
-
-        final fitted = contentRect(tester);
-        final under = readAloud ? readAloudKey : positionKey;
-        expect(
-          fitted.top,
-          moreOrLessEquals(tester.getRect(find.byType(AppBar)).bottom),
-        );
-        expect(
-          fitted.bottom,
-          lessThanOrEqualTo(tester.getRect(find.byKey(under)).top + 0.01),
-        );
-        expect(fitted.center.dx, moreOrLessEquals(200));
-        // 枠の大きさは変えない（ページを分割し直さない）
-        expect(tester.getSize(find.byKey(contentKey)), size);
-
-        await pumpFrame(tester, fitsContent: true, readAloud: readAloud);
-        expect(contentRect(tester), reading);
-      });
-    }
   });
 
   testWidgets('タブレットでは、位置バーを広げすぎず中央に置く', (tester) async {

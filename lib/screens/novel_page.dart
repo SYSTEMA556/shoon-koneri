@@ -666,8 +666,6 @@ class NovelPage extends HookConsumerWidget {
                     )
                   : null,
               readAloudBarHeight: readAloudBandHeight(context),
-              positionBarHeight: ReaderPositionBar.height,
-              fitsContent: settings.isVertical,
             );
           },
           loading: () => Scaffold(
