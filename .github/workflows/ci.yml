@@ -187,11 +187,16 @@ jobs:
 
       # タブレットで zip を展開しなくて済むよう、APK のままでも置く
       - name: Copy trial APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk koneri-trial.apk
+        id: trial
+        # 前のお試し版と見分けられるよう、名前に日時（日本時間）を入れる
+        run: |
+          name="koneri-trial-$(TZ=Asia/Tokyo date +%m%d-%H%M).apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Upload trial APK
         uses: actions/upload-artifact@v7
         with:
-          path: koneri-trial.apk
+          path: ${{ steps.trial.outputs.name }}
           archive: false
           retention-days: 30
 
