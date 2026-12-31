@@ -58,6 +58,7 @@ import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/theme/novelty_design.dart';
 import 'package:novelty/utils/font_family.dart';
 import 'package:novelty/widgets/book_cover.dart';
+import 'package:novelty/widgets/continue_reading.dart';
 import 'package:novelty/widgets/cover_title_size.dart';
 import 'package:novelty/widgets/motion.dart';
 import 'package:novelty/widgets/novel_card.dart';
@@ -1312,8 +1313,59 @@ void main() {
     );
   });
 
-  screen('Web小説タブ（空）', (tester) async {
-    await shoot(tester, '09_library_web_empty', const LibraryPage());
+  screen('続きを読むと人気作', (tester) async {
+    final novels = [
+      for (var i = 0; i < 12; i++)
+        NovelInfo(
+          ncode: 'n000${i}a',
+          title: i.isEven ? '見本の連載作品、その$i' : '見本の短編作品、その$i',
+          writer: '見本の作者',
+          novelType: i.isEven ? 1 : 2,
+          end: i.isEven ? 1 : 0,
+        ),
+    ];
+    await shoot(
+      tester,
+      '70_web_home',
+      Scaffold(
+        body: ListView(
+          children: [
+            const ContinueReading(
+              items: [
+                HistoryData(
+                  source: NovelSource.narou,
+                  workId: 'a',
+                  title: '読みかけの見本、題名が長くなって二行にわたる場合の見え方',
+                  writer: '見本の作者',
+                  lastEpisode: 12,
+                  viewedAt: 0,
+                  updatedAt: 0,
+                ),
+                HistoryData(
+                  source: NovelSource.kakuyomu,
+                  workId: 'b',
+                  title: 'もう1つの読みかけ',
+                  writer: '見本の作者',
+                  lastEpisode: 3,
+                  viewedAt: 0,
+                  updatedAt: 0,
+                ),
+              ],
+            ),
+            PopularNovelsView(source: NovelSource.narou, novels: novels),
+          ],
+        ),
+      ),
+    );
+  });
+
+  screen('本棚タブ（空）', (tester) async {
+    await shoot(
+      tester,
+      '09_library_web_empty',
+      const LibraryPage(),
+      then: (t) => t.tap(find.byType(Tab).first),
+    );
   });
 }
 
