@@ -6,7 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:novelty/database/database_providers.dart';
+import 'package:novelty/database/database.dart';
 import 'package:novelty/sites/adult_sites.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/settings_provider.dart';
@@ -37,13 +37,14 @@ class _WebHomeViewState extends ConsumerState<WebHomeView>
     final offline = ref.watch(isOfflineModeProvider);
     final sources = ref.watch(visibleSourcesProvider);
     final source = sources.contains(_source) ? _source : NovelSource.narou;
-    final reading = continueReadingItems([
-      for (final group in ref.watch(groupedHistoryProvider).value ?? const [])
-        ...group.items,
-    ]);
+    final history = ref.watch(groupedHistoryProvider).value ?? [];
+    final reading = continueReadingItems(
+      history.expand((group) => group.items),
+    );
+    final owned = ref.watch(libraryNovelsProvider).value ?? [];
     // もう持っている本・読んでいる本は、人気作にもう一度は出さない
     final known = <(NovelSource, String)>{
-      for (final novel in ref.watch(libraryNovelsProvider).value ?? const [])
+      for (final novel in owned.cast<Novel>())
         (novel.source, novel.workId),
       for (final item in reading) (item.source, item.workId),
     };

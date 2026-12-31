@@ -9,7 +9,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:novelty/database/database.dart';
 import 'package:novelty/router/router.dart';
-import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/theme/novelty_design.dart';
 
 /// 「続きを読む」に並べる履歴を選ぶ（新しく読んだ順に、[count] 作まで）。
