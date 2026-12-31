@@ -122,6 +122,14 @@ void main() {
     expect(find.byType(ReadAloudStartButton), findsOneWidget);
   });
 
+  testWidgets('一度も読み上げずに画面を閉じても、例外を出さない', (tester) async {
+    await pumpDock(tester);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('アニメーションを減らす設定なら、動かさずに切り替える', (tester) async {
     await pumpDock(tester, still: true);
     await tester.tap(find.text('読み上げ'));
