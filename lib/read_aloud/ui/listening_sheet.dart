@@ -434,8 +434,8 @@ class _PlayerState extends State<_Player> {
             _SleepPill(controller: c),
             _Pill(
               icon: Icons.edit_outlined,
-              label: '読みを直す',
-              tooltip: '今の文の読みを直す',
+              label: 'よみがなを修正',
+              tooltip: '今の文のよみがなを修正',
               onPressed: () => unawaited(showReadingFixSheet(context, c)),
             ),
             if (c.dictionaryScope case final scope?)

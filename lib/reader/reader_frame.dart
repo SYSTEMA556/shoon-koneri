@@ -39,7 +39,6 @@ class ReaderFrame extends HookWidget {
     this.ink,
     this.readAloudBar,
     this.readAloudBarHeight = 0,
-    this.readAloudTools,
     super.key,
   });
 
@@ -89,9 +88,6 @@ class ReaderFrame extends HookWidget {
   /// 読み上げを始めても終えても同じ高さなら、本文の枠は動かない。
   final double readAloudBarHeight;
 
-  /// 読み上げの、ときどき使う操作（操作バーと一緒に、本文へ重ねて出す）。
-  final Widget? readAloudTools;
-
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -119,7 +115,6 @@ class ReaderFrame extends HookWidget {
     );
 
     final readAloudBar = this.readAloudBar;
-    final readAloudTools = this.readAloudTools;
     final ground = background ?? Theme.of(context).scaffoldBackgroundColor;
     final edge = (ink ?? Theme.of(context).colorScheme.onSurface).withValues(
       alpha: 0.12,
@@ -155,21 +150,21 @@ class ReaderFrame extends HookWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // 読み上げの操作は本文ではないので、指の受け口の外に置く
-                  for (final child in [
-                    readAloudTools,
-                    if (readAloudBar != null)
-                      SizedBox(height: readAloudBarHeight, child: readAloudBar),
-                  ])
-                    if (child != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          readAloudBarMargin,
-                          0,
-                          readAloudBarMargin,
-                          readAloudBarGap,
-                        ),
-                        child: _SideInsets(child: child),
+                  if (readAloudBar != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        readAloudBarMargin,
+                        0,
+                        readAloudBarMargin,
+                        readAloudBarGap,
                       ),
+                      child: _SideInsets(
+                        child: SizedBox(
+                          height: readAloudBarHeight,
+                          child: readAloudBar,
+                        ),
+                      ),
+                    ),
                   Stack(
                     alignment: Alignment.bottomCenter,
                     fit: StackFit.passthrough,

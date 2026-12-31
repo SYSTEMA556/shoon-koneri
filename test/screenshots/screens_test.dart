@@ -757,11 +757,11 @@ void main() {
       tester,
       '63_read_aloud_fix',
       Scaffold(
-        body: Center(child: ReadAloudTools(controller: controller)),
+        body: Center(child: ReadAloudBar(controller: controller)),
       ),
       logicalSize: const Size(800, 1280),
       then: (t) async {
-        await t.tap(find.text('読みを直す'));
+        await t.tap(find.text('よみがなを修正'));
         await t.pump();
         await t.pump(const Duration(seconds: 1));
         await t.tap(find.text('坂道'));
@@ -794,14 +794,38 @@ void main() {
           ),
           positionBar: const SizedBox(height: 48),
           readAloudBar: ReadAloudBar(controller: controller),
-          readAloudBarHeight: 63,
-          readAloudTools: controls
-              ? ReadAloudTools(controller: controller)
-              : null,
+          readAloudBarHeight: 83,
         ),
       );
     });
   }
+
+  // 始めるボタンが板へ開いていく途中（上から順に）
+  screen('読み上げ 66 開く動き', (tester) async {
+    final controller = _listeningController();
+    addTearDown(controller.dispose);
+    await shoot(
+      tester,
+      '66_read_aloud_opening',
+      Scaffold(
+        backgroundColor: const Color(0xFFFBF4E6),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SizedBox(
+              height: 83,
+              child: ReadAloudStartButton(onPressed: () {}),
+            ),
+            for (final t in const [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 1.0])
+              ReadAloudBar(
+                controller: controller,
+                open: AlwaysStoppedAnimation(t),
+              ),
+          ],
+        ),
+      ),
+    );
+  });
 
   screen('小さな再生バー', (tester) async {
     final controller = _listeningController();
