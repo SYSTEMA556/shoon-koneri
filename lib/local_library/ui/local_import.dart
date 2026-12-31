@@ -63,7 +63,7 @@ Future<void> showLocalImportSheet(BuildContext context, WidgetRef ref) {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.auto_stories_outlined),
+            leading: const Icon(Icons.travel_explore),
             title: const Text('青空文庫から探す'),
             subtitle: const Text('著作権の切れた名作を、無料で本棚に入れます'),
             onTap: () {

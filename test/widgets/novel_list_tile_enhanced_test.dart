@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:novelty/domain/novel_enrichment.dart';
 import 'package:novelty/models/novel_info.dart';
 import 'package:novelty/widgets/novel_list_tile.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 
 void main() {
   group('NovelListTile Tests', () {
@@ -33,7 +34,7 @@ void main() {
 
       // Assert
       expect(find.text('Test Novel'), findsOneWidget);
-      expect(find.byIcon(Icons.library_add_check), findsOneWidget);
+      expect(find.byIcon(ShelfIcons.filled), findsOneWidget);
     });
 
     testWidgets('ライブラリ未登録の小説には本棚の印が表示されない', (tester) async {
@@ -63,7 +64,7 @@ void main() {
 
       // Assert
       expect(find.text('Test Novel'), findsOneWidget);
-      expect(find.byIcon(Icons.library_add_check), findsNothing);
+      expect(find.byIcon(ShelfIcons.filled), findsNothing);
     });
 
     testWidgets('enriched data が null の場合は本棚の印が表示されない', (tester) async {
@@ -87,7 +88,7 @@ void main() {
 
       // Assert
       expect(find.text('Test Novel'), findsOneWidget);
-      expect(find.byIcon(Icons.library_add_check), findsNothing);
+      expect(find.byIcon(ShelfIcons.filled), findsNothing);
     });
   });
 }

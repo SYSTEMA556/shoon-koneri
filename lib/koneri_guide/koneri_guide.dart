@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum KoneriGuideStep {
   /// 見つけるへの案内。
   library(
-    'はじめまして、コネリです。手持ちのTXTやEPUBは「ライブラリ」の「ローカル」から登録できます。'
+    'はじめまして、コネリです。手持ちのTXTやEPUBは「本棚」の「ローカル」から登録できます。'
     '新しい本は「見つける」から探しましょう。',
   ),
 

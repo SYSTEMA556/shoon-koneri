@@ -152,7 +152,7 @@ class SearchPage extends HookConsumerWidget {
           // クエリを持たずに来た場合のみオートフォーカス
           autofocus: initialQuery?.word == null || initialQuery!.word!.isEmpty,
           decoration: const InputDecoration(
-            hintText: 'ライブラリを検索...',
+            hintText: '本棚を検索...',
             border: InputBorder.none,
           ),
           onChanged: (value) {

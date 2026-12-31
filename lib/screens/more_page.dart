@@ -154,7 +154,7 @@ class _MorePageState extends ConsumerState<MorePage> {
                 },
         ),
         SettingsTile(
-          icon: Icons.download,
+          icon: Icons.download_outlined,
           color: const Color(0xFF2B7180),
           title: 'ダウンロードキュー',
           subtitle: '保存中・保存待ちの作品',

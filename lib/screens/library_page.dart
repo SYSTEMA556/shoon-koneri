@@ -13,13 +13,12 @@ import 'package:novelty/models/novel_info_extension.dart';
 import 'package:novelty/models/novel_search_query.dart';
 import 'package:novelty/reading_records/ui/reading_record_tab.dart';
 import 'package:novelty/repositories/novel_repository.dart';
-import 'package:novelty/router/router.dart';
 import 'package:novelty/screens/search_page.dart';
+import 'package:novelty/screens/web_home_view.dart';
 import 'package:novelty/sites/adult_sites.dart';
 import 'package:novelty/sites/novel_site_registry.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/theme/novelty_design.dart';
-import 'package:novelty/widgets/app_bar_source_dropdown.dart';
 import 'package:novelty/widgets/edge_scrollbar.dart';
 import 'package:novelty/widgets/motion.dart';
 import 'package:novelty/widgets/novel_cover_grid.dart';
@@ -27,6 +26,7 @@ import 'package:novelty/widgets/novel_list_tile.dart';
 import 'package:novelty/widgets/ranking_filter_sheet.dart';
 import 'package:novelty/widgets/search_modal.dart';
 import 'package:novelty/widgets/shelf_look.dart';
+import 'package:novelty/widgets/source_chips.dart';
 
 /// "ライブラリ"ページのウィジェット。
 class LibraryPage extends ConsumerWidget {
@@ -112,8 +112,8 @@ class LibraryPage extends ConsumerWidget {
         showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('削除の確認'),
-            content: Text('"${novel.title}"をライブラリから削除しますか？'),
+            title: const Text('本棚から外す'),
+            content: Text('"${novel.title}"を本棚から外しますか？'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -127,11 +127,11 @@ class LibraryPage extends ConsumerWidget {
                   if (context.mounted) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('ライブラリから削除しました')),
+                      const SnackBar(content: Text('本棚から外しました')),
                     );
                   }
                 },
-                child: const Text('削除'),
+                child: const Text('外す'),
               ),
             ],
           ),
@@ -140,7 +140,9 @@ class LibraryPage extends ConsumerWidget {
     }
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
+      // 開いてすぐは、にぎやかな「Web小説」を見せる
+      initialIndex: 1,
       child: Builder(
         builder: (context) {
           final tabs = DefaultTabController.of(context);
@@ -151,6 +153,22 @@ class LibraryPage extends ConsumerWidget {
               children: [
                 Column(
                   children: [
+                    // どのサイトの作品を並べるか。選べるものを、いつも見せておく
+                    if (sources.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: SourceChips(
+                            sources: sources,
+                            selected: filter.source,
+                            allLabel: 'すべてのサイト',
+                            onChanged: (source) => ref
+                                .read(libraryFilterStateProvider.notifier)
+                                .setSource(source),
+                          ),
+                        ),
+                      ),
                     Expanded(
                       child: filteredNovelsAsync.when(
                         data: (novels) {
@@ -168,14 +186,12 @@ class LibraryPage extends ConsumerWidget {
                             }
                             return NoveltyEmptyState(
                               icon: Icons.travel_explore,
-                              title: 'ライブラリに小説がありません',
-                              message: '「見つける」のランキングや検索から、\n'
-                                  '気になる作品をライブラリに追加できます',
-                              action: FilledButton.icon(
-                                icon: const Icon(Icons.explore_outlined),
-                                label: const Text('見つけるで探す'),
-                                onPressed: () =>
-                                    const ExploreRoute().go(context),
+                              title: '本棚に小説がありません',
+                              message: '気になる作品のページで「本棚に入れる」を\n'
+                                  '押すと、ここに並びます',
+                              action: FilledButton(
+                                onPressed: () => tabs.animateTo(1),
+                                child: const Text('人気作から探す'),
                               ),
                             );
                           }
@@ -212,18 +228,17 @@ class LibraryPage extends ConsumerWidget {
                     ),
                   ],
                 ),
+                const WebHomeView(),
                 const LocalLibraryView(),
                 const AllPinsView(),
                 const ReadingRecordView(),
               ],
             ),
             builder: (context, child) {
-              // Web 検索・絞り込みは Web タブにだけ置く。
+              // 検索は「本棚」と「Web小説」に、並べ方と絞り込みは「本棚」に置く。
               // ローカルには専用の検索欄があるので二重にしない。
-              final webTab = tabs.index == 0;
-              final showSiteText = webTab &&
-                  MediaQuery.sizeOf(context).width >= 480 &&
-                  MediaQuery.textScalerOf(context).scale(14) <= 18;
+              final shelfTab = tabs.index == 0;
+              final webTab = shelfTab || tabs.index == 1;
               final scrollTabs = MediaQuery.sizeOf(context).width < 480 &&
                   MediaQuery.textScalerOf(context).scale(14) > 18;
               return Scaffold(
@@ -234,7 +249,14 @@ class LibraryPage extends ConsumerWidget {
                     tabAlignment: scrollTabs
                         ? TabAlignment.start
                         : TabAlignment.fill,
+                    // 5つ並べても、細い画面で名前が切れないように詰める
+                    labelPadding: scrollTabs
+                        ? null
+                        : const EdgeInsets.symmetric(horizontal: 4),
                     tabs: const [
+                      // 自分で入れた Web小説
+                      Tab(text: '本棚'),
+                      // 続きを読む・今週の人気作
                       Tab(text: 'Web小説'),
                       Tab(text: 'ローカル'),
                       // 長押しで挟んだしおり（フォークで追加）
@@ -243,61 +265,13 @@ class LibraryPage extends ConsumerWidget {
                       Tab(text: '記録'),
                     ],
                   ),
-                  title: showSiteText ? Row(
-                    children: [
-                      const Text('ライブラリ'),
-                      // プロバイダ絞り込み（探索画面と同一のAppBarドロップダウン）
-                      // タイトルの残り領域で中央に配置する
-                      Expanded(
-                        child: Center(
-                          child: AppBarSourceDropdown(
-                            sources: sources,
-                            selected: filter.source,
-                            allLabel: 'すべて',
-                            onChanged: (source) {
-                              ref
-                                  .read(libraryFilterStateProvider.notifier)
-                                  .setSource(source);
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ) : const Text(
-                    'ライブラリ',
+                  title: const Text(
+                    '本棚',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   actions: [
                     if (webTab) ...[
-                    if (!showSiteText)
-                      PopupMenuButton<String>(
-                        tooltip: 'サイトを選択（'
-                            '${filter.source?.label ?? 'すべて'}）',
-                        icon: const Icon(Icons.language),
-                        onSelected: (value) {
-                          ref
-                              .read(libraryFilterStateProvider.notifier)
-                              .setSource(
-                                value == 'all'
-                                    ? null
-                                    : NovelSource.values.byName(value),
-                              );
-                        },
-                        itemBuilder: (_) => [
-                          CheckedPopupMenuItem(
-                            value: 'all',
-                            checked: filter.source == null,
-                            child: const Text('すべて'),
-                          ),
-                          for (final source in sources)
-                            CheckedPopupMenuItem(
-                              value: source.name,
-                              checked: filter.source == source,
-                              child: Text(source.label),
-                            ),
-                        ],
-                      ),
                     IconButton(
                       icon: const Icon(Icons.search),
                       tooltip: 'Web小説を検索',
@@ -326,12 +300,14 @@ class LibraryPage extends ConsumerWidget {
                         );
                       },
                     ),
+                    if (shelfTab) ...[
                     const ShelfLookButton(place: ShelfPlace.web),
                     IconButton(
                       icon: const Icon(Icons.filter_list),
                       tooltip: 'Web小説を絞り込む',
                       onPressed: showFilterSheet,
                     ),
+                    ],
                     ],
                     // コネリちゃんのヒミツ（フォークで追加）
                     const KoneriButton(),

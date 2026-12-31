@@ -19,6 +19,7 @@ import 'package:novelty/utils/clipboard_helper.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/utils/work_url.dart';
 import 'package:novelty/widgets/book_cover.dart';
+import 'package:novelty/widgets/shelf_icons.dart';
 
 /// 小説の詳細ページ
 class NovelDetailPage extends ConsumerStatefulWidget {
@@ -115,6 +116,63 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
         ),
       ),
     );
+  }
+
+  // 話数の多い作品では時間がかかるので、始める前に確かめる
+  Future<void> _downloadAll(NovelInfo novelInfo) async {
+    final total = novelInfo.generalAllNo;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('全話をダウンロード'),
+        content: Text(
+          '${total == null ? '全話' : '全$total話'}を端末に保存します。'
+          '話数が多いと、時間がかかります。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('やめる'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('ダウンロード'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _handleDownload(context, ref, novelInfo);
+  }
+
+  // 本棚に入れる・外す。押し間違えても、その場で戻せるようにする
+  Future<void> _toggleShelf(NovelInfo novelInfo) async {
+    final provider = libraryStatusProvider(widget.source, widget.workId);
+    final wasOnShelf = ref.read(provider).value ?? false;
+    await ref.read(provider.notifier).toggle(novelInfo);
+    if (!mounted) return;
+    final failed = ref.read(provider).hasError;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            failed
+                ? '本棚を変えられませんでした'
+                : wasOnShelf
+                ? '本棚から外しました'
+                : '本棚に入れました',
+          ),
+          action: failed
+              ? null
+              : SnackBarAction(
+                  label: '元に戻す',
+                  onPressed: () => unawaited(
+                    ref.read(provider.notifier).toggle(novelInfo),
+                  ),
+                ),
+        ),
+      );
   }
 
   Future<void> _copyNovelInfo(String? title, String url) async {
@@ -329,7 +387,8 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
                 // 読了・評価・メモ・タグ（フォークで追加）
                 IconButton(
                   tooltip: '記録',
-                  icon: const Icon(Icons.auto_stories_outlined),
+                  // 本棚の絵と取り違えないよう、書き込む絵にする
+                  icon: const Icon(Icons.edit_note),
                   onPressed: () =>
                       unawaited(_openRecord(context, ref, novelInfo)),
                 ),
@@ -366,13 +425,6 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
                       );
                       return;
                     }
-                    if (value == 'download') {
-                      if (isOfflineMode) {
-                        showOfflineDisabledSnackBar(context);
-                        return;
-                      }
-                      unawaited(_handleDownload(context, ref, novelInfo));
-                    }
                   },
                   itemBuilder: (context) {
                     return [
@@ -403,32 +455,6 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
                             Icon(Icons.image_outlined),
                             SizedBox(width: 8),
                             Text('表紙を変える'),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'download',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.download,
-                              color: isOfflineMode
-                                  ? colorScheme.onSurface.withValues(
-                                      alpha: 0.38,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '一括ダウンロード',
-                              style: isOfflineMode
-                                  ? TextStyle(
-                                      color: colorScheme.onSurface.withValues(
-                                        alpha: 0.38,
-                                      ),
-                                    )
-                                  : null,
-                            ),
                           ],
                         ),
                       ),
@@ -563,20 +589,11 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
                       height: 48,
                       child: isInLibrary
                           ? FilledButton.tonalIcon(
-                              onPressed: () {
-                                unawaited(
-                                  ref
-                                      .read(
-                                        libraryStatusProvider(
-                                          widget.source,
-                                          widget.workId,
-                                        ).notifier,
-                                      )
-                                      .toggle(novelInfo),
-                                );
-                              },
-                              icon: const Icon(Icons.library_add_check),
-                              label: const Text('ライブラリ登録済み'),
+                              onPressed: () => unawaited(
+                                _toggleShelf(novelInfo),
+                              ),
+                              icon: const Icon(ShelfIcons.filled),
+                              label: const Text('本棚にあります'),
                               style: FilledButton.styleFrom(
                                 backgroundColor: colorScheme.secondaryContainer,
                                 foregroundColor:
@@ -584,26 +601,38 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
                               ),
                             )
                           : FilledButton.icon(
-                              onPressed: () {
-                                unawaited(
-                                  ref
-                                      .read(
-                                        libraryStatusProvider(
-                                          widget.source,
-                                          widget.workId,
-                                        ).notifier,
-                                      )
-                                      .toggle(novelInfo),
-                                );
-                              },
-                              icon: const Icon(Icons.library_add_outlined),
-                              label: const Text('ライブラリに追加'),
+                              onPressed: () => unawaited(
+                                _toggleShelf(novelInfo),
+                              ),
+                              icon: const Icon(ShelfIcons.outlined),
+                              label: const Text('本棚に入れる'),
                             ),
                     ),
                     // サイトの評価・ブックマークと取り違えないように（フォークで追加）
                     const SizedBox(height: 8),
                     Text(
                       'このアプリの本棚に入れるだけです。サイトの評価やブックマークは付きません。',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // 全話を端末に取っておく（右上のメニューの奥から出した）
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.download_outlined),
+                        label: const Text('全話をダウンロード'),
+                        onPressed: () => isOfflineMode
+                            ? showOfflineDisabledSnackBar(context)
+                            : unawaited(_downloadAll(novelInfo)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '電波の無い所でも読めるようになります。',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
@@ -862,9 +891,9 @@ Future<void> _handleDownload(
       if (needsLibraryAddition) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('ライブラリに追加しますか?'),
+            content: const Text('本棚に入れますか？'),
             action: SnackBarAction(
-              label: '追加',
+              label: '入れる',
               onPressed: () {
                 unawaited(
                   ref
@@ -975,7 +1004,8 @@ class _EpisodeListTile extends ConsumerWidget {
           : null,
       trailing: isDownloaded
           ? Icon(
-              Icons.check_circle,
+              Icons.download_done,
+              semanticLabel: 'ダウンロード済み',
               color: colorScheme.primary,
             )
           : null,
@@ -1014,7 +1044,7 @@ class _EpisodeListTile extends ConsumerWidget {
             children: [
               if (!isDownloaded)
                 ListTile(
-                  leading: const Icon(Icons.download),
+                  leading: const Icon(Icons.download_outlined),
                   title: const Text('ダウンロード'),
                   onTap: () async {
                     Navigator.pop(bottomSheetContext);

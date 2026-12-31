@@ -1387,7 +1387,7 @@ Future<void> showLocalWorkActions(
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(Icons.auto_stories_outlined),
+            leading: const Icon(Icons.edit_note),
             title: const Text('記録（読了・評価・メモ・タグ）'),
             onTap: () {
               Navigator.pop(sheetContext);
@@ -1573,7 +1573,7 @@ Future<void> confirmDeleteLocalWork(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('削除の確認'),
-      content: Text('"${work.title}"をローカルライブラリから削除しますか？\n'
+      content: Text('"${work.title}"を本棚から消しますか？\n'
           'しおりも削除されます（元のファイルは残ります）。'),
       actions: [
         TextButton(

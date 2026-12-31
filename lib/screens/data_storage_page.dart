@@ -142,7 +142,7 @@ class _DataStoragePageState extends ConsumerState<DataStoragePage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
-            'すべてのデータ(ライブラリ、履歴、ダウンロード済み小説)をバックアップ・復元します',
+            'すべてのデータ(本棚、履歴、ダウンロード済み小説)をバックアップ・復元します',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).textTheme.bodySmall?.color,
             ),
@@ -227,7 +227,7 @@ class _DataStoragePageState extends ConsumerState<DataStoragePage> {
           title: const Text('使っていないデータを整理'),
           subtitle: Text(
             [
-              'ライブラリから外した作品の情報・ダウンロード済みの話を消して、',
+              '本棚から外した作品の情報・ダウンロード済みの話を消して、',
               'バックアップを小さくします',
             ].join(),
           ),
@@ -454,9 +454,9 @@ class _CleanUpDialogState extends State<_CleanUpDialog> {
         children: [
           Text(
             [
-              'ライブラリに入っていない作品の、作品情報・目次・',
+              '本棚に入っていない作品の、作品情報・目次・',
               'ダウンロード済みの話を消します。',
-              'ライブラリの作品と、そのしおり・進み具合は消えません。',
+              '本棚の作品と、そのしおり・進み具合は消えません。',
             ].join(),
           ),
           const SizedBox(height: 8),

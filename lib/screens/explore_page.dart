@@ -24,6 +24,7 @@ import 'package:novelty/widgets/ranking_filter_sheet.dart';
 import 'package:novelty/widgets/ranking_list.dart';
 import 'package:novelty/widgets/search_modal.dart';
 import 'package:novelty/widgets/shelf_look.dart';
+import 'package:novelty/widgets/source_chips.dart';
 
 /// "見つける"ページのウィジェット。
 class ExplorePage extends ConsumerStatefulWidget {
@@ -188,17 +189,26 @@ class _ExplorePageState extends ConsumerState<ExplorePage>
                     child: KoneriGuideAnchor(
                       step: KoneriGuideStep.explore,
                       onNext: () => _openGuideSample(context),
-                      child: AppBarSourceDropdown(
-                        sources: sources,
-                        selected: _source,
-                        onChanged: (source) {
-                          if (source != null) {
-                            _switchSource(source);
-                          }
-                        },
-                        aozoraSelected: _aozora,
-                        onAozora: () => setState(() => _aozora = true),
-                      ),
+                      // 広い画面では、選べるサイトを開かなくても見せる
+                      child: MediaQuery.sizeOf(context).width >= 600
+                          ? SourceChips(
+                              sources: sources,
+                              selected: _source,
+                              onChanged: (source) {
+                                if (source != null) _switchSource(source);
+                              },
+                              aozoraSelected: _aozora,
+                              onAozora: () => setState(() => _aozora = true),
+                            )
+                          : AppBarSourceDropdown(
+                              sources: sources,
+                              selected: _source,
+                              onChanged: (source) {
+                                if (source != null) _switchSource(source);
+                              },
+                              aozoraSelected: _aozora,
+                              onAozora: () => setState(() => _aozora = true),
+                            ),
                     ),
                   ),
                 ),
@@ -298,7 +308,7 @@ class _OfflineExploreBody extends StatelessWidget {
           const SizedBox(height: 16),
           OutlinedButton(
             onPressed: () => const LibraryRoute().go(context),
-            child: const Text('ライブラリに戻る'),
+            child: const Text('本棚に戻る'),
           ),
         ],
       ),
