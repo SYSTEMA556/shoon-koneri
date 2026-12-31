@@ -92,8 +92,17 @@ class NovelPage extends HookConsumerWidget {
       ),
       initialAction: ReaderIntent.none,
     );
-    // 読んでいる間は端末のバーを隠し、操作バーを出している間は一緒に出す
-    useReaderSystemBars(ref, hidden: !chrome.state.controlsVisible);
+    // 「読み上げボタンをいつも見せる」なら、画面の下（読み上げ・位置バー・
+    // 端末のナビゲーションバー）は出したままにする。状態バーは出し入れ
+    // しない（出し入れで画面の大きさが変わる端末でも、本文を動かさない）
+    final pinsBottom = ref.watch(settingsProvider).value?.readAloudButton ?? true;
+    // そうでなければ、読んでいる間は端末のバーを隠し、操作バーを出している
+    // 間は一緒に出す
+    useReaderSystemBars(
+      ref,
+      hidden: pinsBottom || !chrome.state.controlsVisible,
+      keepsNavigation: pinsBottom,
+    );
 
     // 話ごとの位置表示・シークバー（PageViewは前後の話を組み直すため、
     // 話の番号ごとに持ち、画面を閉じるときにまとめて片付ける）
@@ -666,6 +675,9 @@ class NovelPage extends HookConsumerWidget {
                     )
                   : null,
               readAloudBarHeight: readAloudBandHeight(context),
+              pinnedPositionBarHeight: pinsBottom
+                  ? ReaderPositionBar.height
+                  : null,
             );
           },
           loading: () => Scaffold(

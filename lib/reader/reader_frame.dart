@@ -39,6 +39,7 @@ class ReaderFrame extends HookWidget {
     this.ink,
     this.readAloudBar,
     this.readAloudBarHeight = 0,
+    this.pinnedPositionBarHeight,
     super.key,
   });
 
@@ -94,6 +95,14 @@ class ReaderFrame extends HookWidget {
   /// 読み上げを始めても終えても同じ高さなら、本文の枠は動かない。
   final double readAloudBarHeight;
 
+  /// 位置バーを、読んでいる間も出したままにするときの、位置バーの高さ
+  /// （操作バーと一緒に出し入れするなら null）。
+  ///
+  /// 出したままにするときは、端末のナビゲーションバーも出しておく
+  /// （`useReaderSystemBars`）。本文はその上で終わらせるので、画面の下は
+  /// 操作バーを出しても隠しても変わらない。
+  final double? pinnedPositionBarHeight;
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -106,12 +115,17 @@ class ReaderFrame extends HookWidget {
     // 覚えている余白に、今届いている余白を足し込む
     final memory = useRef(ReaderInsets.first(device));
     final insets = memory.value = memory.value.observed(device);
+    final pinnedHeight = pinnedPositionBarHeight;
+    final pinned = pinnedHeight != null;
 
-    // 本文には、端末のバーが隠れているときの余白だけを見せる
+    // 本文には、端末のバーが隠れているときの余白だけを見せる。位置バーを
+    // 出したままにするときの下の余白は、枠のほうでまとめて空ける
+    EdgeInsets forReading(EdgeInsets insets) =>
+        pinned ? insets.copyWith(bottom: 0) : insets;
     final readingMedia = media.copyWith(
-      padding: insets.reading.padding,
-      viewPadding: insets.reading.viewPadding,
-      systemGestureInsets: insets.reading.systemGestureInsets,
+      padding: forReading(insets.reading.padding),
+      viewPadding: forReading(insets.reading.viewPadding),
+      systemGestureInsets: forReading(insets.reading.systemGestureInsets),
     );
     // 操作バーと位置バーには、端末のバーが出ているときの余白を見せる。
     // 端末のバーが出てくる前から、出たあとの場所に置いておける
@@ -138,9 +152,11 @@ class ReaderFrame extends HookWidget {
               top: insets.controlsOverlap(
                 controlsHeight: controls.preferredSize.height,
               ),
-              bottom: readAloudBar == null
-                  ? 0
-                  : readAloudBarHeight + readAloudBarGap * 2,
+              bottom:
+                  (readAloudBar == null
+                      ? 0
+                      : readAloudBarHeight + readAloudBarGap * 2) +
+                  (pinned ? pinnedHeight + insets.chrome.bottom : 0),
               child: content,
             ),
           ),
@@ -179,7 +195,7 @@ class ReaderFrame extends HookWidget {
                       // 出てきたら、読み上げの操作を押し上げる
                       SizedBox(height: insets.reading.padding.bottom),
                       _Reveal(
-                        visible: controlsVisible,
+                        visible: pinned || controlsVisible,
                         from: _Edge.bottom,
                         child: _PositionBarOverlay(
                           // 端末のナビゲーションバーのすぐ上に置く

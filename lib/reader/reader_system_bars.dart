@@ -61,7 +61,10 @@ sealed class SystemBarsEvent {
 /// 画面が、バーを隠しておくよう頼んだ。
 final class SystemBarsHeld extends SystemBarsEvent {
   /// コンストラクタ。
-  const SystemBarsHeld();
+  const SystemBarsHeld({this.keepsNavigation = false});
+
+  /// 下のナビゲーションバー（戻るボタンなど）は、出したままにするか。
+  final bool keepsNavigation;
 }
 
 /// 画面が、頼みを取り下げた。
@@ -77,10 +80,13 @@ typedef SystemBarsStep = ({SystemBarsState state, SystemUiMode? request});
 SystemBarsStep reduceSystemBars(SystemBarsState state, SystemBarsEvent event) {
   switch ((state, event)) {
     // 出している所へ、画面が隠したがった：隠す
-    case (SystemBarsShown(), SystemBarsHeld()):
+    case (SystemBarsShown(), SystemBarsHeld(:final keepsNavigation)):
       return (
         state: const SystemBarsHidden(),
-        request: SystemUiMode.immersiveSticky,
+        // manual は、下のナビゲーションバーだけを出す（_apply）
+        request: keepsNavigation
+            ? SystemUiMode.manual
+            : SystemUiMode.immersiveSticky,
       );
     // もう隠している所へ、別の画面が加わった：隠したまま
     case (final SystemBarsHidden hidden, SystemBarsHeld()):
@@ -106,8 +112,10 @@ class ReaderSystemBars {
 
   /// バーを隠しておくよう頼む。返ってきた関数を呼ぶと、頼みを取り下げる
   /// （2回呼んでも、1回ぶんしか数えない）。
-  VoidCallback hold() {
-    _dispatch(const SystemBarsHeld());
+  ///
+  /// [keepsNavigation] なら、上の状態バーだけを隠す。
+  VoidCallback hold({bool keepsNavigation = false}) {
+    _dispatch(SystemBarsHeld(keepsNavigation: keepsNavigation));
     var released = false;
     return () {
       if (released) return;
@@ -126,7 +134,12 @@ class ReaderSystemBars {
 
   Future<void> _apply(SystemUiMode mode) async {
     try {
-      await SystemChrome.setEnabledSystemUIMode(mode);
+      await SystemChrome.setEnabledSystemUIMode(
+        mode,
+        overlays: mode == SystemUiMode.manual
+            ? const [SystemUiOverlay.bottom]
+            : null,
+      );
     } on PlatformException catch (e, s) {
       // 切り替えられない端末でも、読書は続けられるようにする
       debugPrint('端末のバーの表示を切り替えられませんでした: $e\n$s');
@@ -144,9 +157,18 @@ final readerSystemBarsProvider = Provider<ReaderSystemBars>(
 /// 読書画面は、読んでいる間（操作バーを出していない間）を [hidden] にする。
 /// 操作バーを出すと、端末のバーも一緒に出てくる。
 ///
+/// [keepsNavigation] なら、下のナビゲーションバーは出したままにする。
+///
 /// 読書画面の build で1回だけ呼ぶ。本文の部品の側では呼ばない
 /// （前後の話のぶんも同時に作られ、数が合わなくなるため）。
-void useReaderSystemBars(WidgetRef ref, {required bool hidden}) {
+void useReaderSystemBars(
+  WidgetRef ref, {
+  required bool hidden,
+  bool keepsNavigation = false,
+}) {
   final bars = ref.watch(readerSystemBarsProvider);
-  useEffect(() => hidden ? bars.hold() : null, [bars, hidden]);
+  useEffect(
+    () => hidden ? bars.hold(keepsNavigation: keepsNavigation) : null,
+    [bars, hidden, keepsNavigation],
+  );
 }
