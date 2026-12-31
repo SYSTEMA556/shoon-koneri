@@ -793,6 +793,7 @@ void main() {
             ),
           ),
           positionBar: const SizedBox(height: 48),
+          positionBarHeight: 48,
           readAloudBar: ReadAloudBar(controller: controller),
           readAloudBarHeight: 83,
         ),

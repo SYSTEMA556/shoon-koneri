@@ -59,6 +59,7 @@ void main() {
           readAloudBar: readAloud
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
+          positionBarHeight: 48,
           readAloudBarHeight: 56,
           fitsContent: fitsContent,
         ),
