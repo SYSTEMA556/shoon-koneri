@@ -38,10 +38,10 @@ class ReaderFrame extends HookWidget {
     required this.controls,
     required this.content,
     required this.positionBar,
+    required this.positionBarHeight,
     this.ink,
     this.readAloudBar,
     this.readAloudBarHeight = 0,
-    this.positionBarHeight = 48,
     this.fitsContent = false,
     super.key,
   });
