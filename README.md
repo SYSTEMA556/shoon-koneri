@@ -466,7 +466,7 @@ flutter run
 
 - 本棚の取り込みにファイルアクセス権限、読み上げ継続や進捗通知に必要な権限を使用します。詳細は[プライバシーポリシー](PRIVACY_POLICY.md)を参照。
 - 音声には **VOICEVOX:四国めたん・ずんだもん・春日部つむぎ・ナースロボ＿タイプＴ** などを使用します。追加音声にも個別の利用条件があります。
-- 書音コネリは [L4Ph/Novelty](https://github.com/L4Ph/Novelty)のライセンス変更前の版（PolyForm Noncommercial 1.0.0）をもとに拡張しております。元プロジェクトは、現在はStrict版となっております。
+- 書音コネリは [L4Ph/Novelty](https://github.com/L4Ph/Novelty)のライセンス変更前の版（PolyForm Noncommercial 1.0.0）をもとに拡張しております。元プロジェクトは、元プロジェクトは現在 PolyForm Strict に変わっています。作者の方の意向をご確認いたしましたので、変更後のコードは取り込んでおりません。
 
 ## ライセンス
 
