@@ -38,6 +38,7 @@ class ReaderFrame extends HookWidget {
     required this.positionBar,
     this.ink,
     this.readAloudBar,
+    this.readAloudBarHeight = 0,
     this.readAloudTools,
     super.key,
   });
@@ -78,10 +79,15 @@ class ReaderFrame extends HookWidget {
   /// 今のページ（位置）とシークバー。
   final Widget positionBar;
 
-  /// 読み上げ中の帯（読み上げていなければ null）。
+  /// 本文の下に場所を取って置く、読み上げの帯やボタン（置かなければ null）。
   ///
-  /// 読んでいる間ずっと出ているので、本文に重ねず、本文を帯の上で終わらせる。
+  /// ずっと出ているので、本文に重ねず、本文をその上で終わらせる。
   final Widget? readAloudBar;
+
+  /// [readAloudBar] の高さ。
+  ///
+  /// 読み上げを始めても終えても同じ高さなら、本文の枠は動かない。
+  final double readAloudBarHeight;
 
   /// 読み上げの、ときどき使う操作（操作バーと一緒に、本文へ重ねて出す）。
   final Widget? readAloudTools;
@@ -114,18 +120,6 @@ class ReaderFrame extends HookWidget {
 
     final readAloudBar = this.readAloudBar;
     final readAloudTools = this.readAloudTools;
-    // 帯の高さを測り、本文をその上で終わらせる。測った高さは覚えておき、
-    // 次に読み上げを始めるときは、最初から空けておく
-    final barKey = useMemoized(GlobalKey.new);
-    final barHeight = useState<double>(0);
-    if (readAloudBar != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final height = barKey.currentContext?.size?.height;
-        if (height != null && height != barHeight.value) {
-          barHeight.value = height;
-        }
-      });
-    }
     final ground = background ?? Theme.of(context).scaffoldBackgroundColor;
     final edge = (ink ?? Theme.of(context).colorScheme.onSurface).withValues(
       alpha: 0.12,
@@ -143,9 +137,9 @@ class ReaderFrame extends HookWidget {
               top: insets.controlsOverlap(
                 controlsHeight: controls.preferredSize.height,
               ),
-              bottom: readAloudBar == null || barHeight.value == 0
+              bottom: readAloudBar == null
                   ? 0
-                  : barHeight.value + readAloudBarGap * 2,
+                  : readAloudBarHeight + readAloudBarGap * 2,
               child: content,
             ),
           ),
@@ -161,9 +155,10 @@ class ReaderFrame extends HookWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // 読み上げの操作は本文ではないので、指の受け口の外に置く
-                  for (final (key, child) in [
-                    (null, readAloudTools),
-                    (barKey, readAloudBar),
+                  for (final child in [
+                    readAloudTools,
+                    if (readAloudBar != null)
+                      SizedBox(height: readAloudBarHeight, child: readAloudBar),
                   ])
                     if (child != null)
                       Padding(
@@ -173,9 +168,7 @@ class ReaderFrame extends HookWidget {
                           readAloudBarMargin,
                           readAloudBarGap,
                         ),
-                        child: _SideInsets(
-                          child: KeyedSubtree(key: key, child: child),
-                        ),
+                        child: _SideInsets(child: child),
                       ),
                   Stack(
                     alignment: Alignment.bottomCenter,

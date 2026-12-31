@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:novelty/sites/novel_source.dart';
 
-/// サイトを選ぶ札（フォークで追加・お試し）。
+/// サイトを選ぶ札（フォークで追加）。
 ///
 /// 選べるサイトを、開かなくても見えるように横へ並べる。
 /// 入りきらない画面では、横に払って送れる。

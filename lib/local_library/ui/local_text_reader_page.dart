@@ -31,7 +31,6 @@ import 'package:novelty/reader/reader_touch_surface.dart';
 import 'package:novelty/screens/settings/reader_settings_page.dart';
 import 'package:novelty/text/plain_text_novel_parser.dart';
 import 'package:novelty/utils/settings_provider.dart';
-import 'package:novelty/utils/tablet_trial.dart';
 import 'package:novelty/widgets/novel_content.dart';
 import 'package:novelty/widgets/persistent_page_storage.dart';
 
@@ -196,7 +195,6 @@ class LocalTextReaderPage extends HookConsumerWidget {
       reduceReaderChrome,
       initialState: ReaderChrome(
         controlsVisible:
-            tabletTrial ||
             KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
       ),
       initialAction: ReaderIntent.none,
@@ -351,6 +349,16 @@ class LocalTextReaderPage extends HookConsumerWidget {
       }
     }
 
+    Future<void> startReadAloud({bool choose = false}) => _startReadAloud(
+      context,
+      ref,
+      readAloud,
+      navigation,
+      isVertical: isVertical,
+      isPageFlip: isPageFlip,
+      choose: choose,
+    );
+
     return ReaderFrame(
       background: colors.background,
       ink: colors.text,
@@ -391,16 +399,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
             child: IconButton(
               icon: const Icon(Icons.record_voice_over_outlined),
               tooltip: '読み上げ',
-              onPressed: () => unawaited(
-                _startReadAloud(
-                  context,
-                  ref,
-                  readAloud,
-                  navigation,
-                  isVertical: isVertical,
-                  isPageFlip: isPageFlip,
-                ),
-              ),
+              onPressed: () => unawaited(startReadAloud(choose: true)),
             ),
           ),
           // 読みながら文字サイズ・行の長さなどを変えられるようにする
@@ -438,30 +437,26 @@ class LocalTextReaderPage extends HookConsumerWidget {
         controlsVisible: chrome.state.controlsVisible,
         onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
       ),
-      // 読み上げ中（一時停止中を含む）は、今の文の帯を出す
+      // 読み上げ中（一時停止中を含む）は、今の文の帯を出す。
+      // 読み上げていなければ、同じ場所に始めるボタンを置く
       readAloudBar: readAloud.isActive
           ? ReadAloudBar(controller: readAloud)
+          : settings.value?.readAloudButton ?? true
+          ? ReadAloudStartButton(
+              onPressed: () => unawaited(startReadAloud()),
+              onLongPress: () => unawaited(startReadAloud(choose: true)),
+            )
           : null,
-      readAloudTools: !chrome.state.controlsVisible
-          ? null
-          : readAloud.isActive
+      readAloudBarHeight: readAloudBandHeight(context),
+      readAloudTools: readAloud.isActive && chrome.state.controlsVisible
           ? ReadAloudTools(controller: readAloud)
-          : ReadAloudStartButton(
-              onPressed: () => unawaited(
-                _startReadAloud(
-                  context,
-                  ref,
-                  readAloud,
-                  navigation,
-                  isVertical: isVertical,
-                  isPageFlip: isPageFlip,
-                ),
-              ),
-            ),
+          : null,
     );
   }
 
-  /// どこから読み上げるかを選んで、読み上げを始める。
+  /// 今見えている所から、読み上げを始める（一時停止中なら再開する）。
+  ///
+  /// [choose] なら、どこから読むかを選んでもらう。
   Future<void> _startReadAloud(
     BuildContext context,
     WidgetRef ref,
@@ -469,6 +464,7 @@ class LocalTextReaderPage extends HookConsumerWidget {
     ReaderNavigation navigation, {
     required bool isVertical,
     required bool isPageFlip,
+    required bool choose,
   }) async {
     final document = controller.document;
     if (document.segments.isEmpty) {
@@ -491,12 +487,17 @@ class LocalTextReaderPage extends HookConsumerWidget {
       isPageFlip: isPageFlip,
     );
 
+    final here = document.segmentIndexAtProgress(fraction);
+    if (!choose) {
+      await controller.playFrom(here);
+      return;
+    }
     final choice = await showReadAloudStartSheet(context, [
       ReadAloudStartOption(
         icon: Icons.visibility_outlined,
         title: '今見ている辺りから',
         subtitle: '全体の${(fraction * 100).round()}%の位置',
-        segmentIndex: document.segmentIndexAtProgress(fraction),
+        segmentIndex: here,
       ),
       if (ttsOffset != null)
         ReadAloudStartOption(

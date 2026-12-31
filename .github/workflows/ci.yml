@@ -175,7 +175,7 @@ jobs:
 
       - name: Build Android APK (release)
         # arm64 のスマホ専用に作る（Dart の部分も arm64 向けだけを機械語にする）
-        run: flutter build apk --release --target-platform android-arm64 --dart-define=TABLET_TRIAL=true
+        run: flutter build apk --release --target-platform android-arm64
 
       # ビルドしたAPKをダウンロードできるよう保存する
       - name: Upload APK

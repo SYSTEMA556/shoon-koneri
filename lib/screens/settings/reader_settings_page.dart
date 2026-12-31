@@ -233,6 +233,16 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
             },
           ),
         SwitchListTile(
+          title: const Text('読み上げボタンをいつも見せる'),
+          subtitle: const Text('本文の下に場所を取るので、文字には重なりません'),
+          value: settings.readAloudButton,
+          onChanged: (value) => unawaited(
+            ref
+                .read(settingsProvider.notifier)
+                .setReadAloudButton(visible: value),
+          ),
+        ),
+        SwitchListTile(
           title: const Text('ルビを表示'),
           subtitle: const Text('オフにすると行間をより小さく設定できます'),
           value: settings.isRubyEnabled,

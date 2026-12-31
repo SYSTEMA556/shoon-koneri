@@ -45,7 +45,7 @@ jobs:
       - name: Render
         env:
           NOVELTY_SCREENSHOTS: '1'
-        run: flutter test --update-goldens --reporter expanded --name 'タブレット試験' test/screenshots
+        run: flutter test --update-goldens --reporter expanded --name '続きを読むと人気作|読み上げ 6|本棚まわり|本棚タブ' test/screenshots
 
       # お試しの枝だけ：小さくした画像を記録に書き出し、離れた所から見た目を確かめる
       - name: Print small copies

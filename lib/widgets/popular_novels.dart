@@ -1,4 +1,4 @@
-/// 本棚が空いているときに見せる、今週の人気作（フォークで追加・お試し）。
+/// 今週の人気作（フォークで追加）。
 ///
 /// 開いたら何も無い、という画面を作らないためのもの。中身は「見つける」と同じ
 /// サイトのランキングで、アプリが選んだおすすめではない。題名を押せば作品へ移る。
@@ -15,17 +15,28 @@ import 'package:novelty/widgets/novel_list_tile.dart';
 /// 今週の人気作を [source] から受け取って並べる。
 class PopularNovels extends ConsumerWidget {
   /// コンストラクタ。
-  const PopularNovels({required this.source, super.key});
+  const PopularNovels({
+    required this.source,
+    this.known = const {},
+    super.key,
+  });
 
   /// どのサイトの人気作か。
   final NovelSource source;
+
+  /// もう持っている作品（人気作には出さない）。
+  final Set<(NovelSource, String)> known;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final type = source.isNarouFamily ? 'w' : 'weekly';
     final ranking = ref.watch(rankingProvider(source, type));
     if (ranking.novels.isNotEmpty) {
-      return PopularNovelsView(source: source, novels: ranking.novels);
+      return PopularNovelsView(
+        source: source,
+        novels: ranking.novels,
+        known: known,
+      );
     }
     // 受け取れなくても、本を探しに行く道は残す
     final failed = ranking.error != null || !ranking.hasMore;
@@ -51,6 +62,7 @@ class PopularNovelsView extends StatelessWidget {
   const PopularNovelsView({
     required this.source,
     required this.novels,
+    this.known = const {},
     super.key,
   });
 
@@ -60,23 +72,35 @@ class PopularNovelsView extends StatelessWidget {
   /// ランキングの順に並んだ作品。
   final List<NovelInfo> novels;
 
+  /// もう持っている作品（サイトと作品 ID）。人気作には出さない。
+  final Set<(NovelSource, String)> known;
+
   static const _shown = 5;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final short = novels.where((n) => n.novelType == 2).take(_shown).toList();
-    final long = novels.where((n) => n.novelType != 2).take(_shown).toList();
 
-    Widget group(String title, List<NovelInfo> items) => Column(
+    // 順位は、持っている作品も数えたまま付ける（抜いても繰り上げない）
+    List<(int, NovelInfo)> pick({required bool short}) => novels
+        .where((n) => (n.novelType == 2) == short)
+        .indexed
+        .where((e) => !known.contains((source, e.$2.workId ?? e.$2.ncode)))
+        .map((e) => (e.$1 + 1, e.$2))
+        .take(_shown)
+        .toList();
+    final short = pick(short: true);
+    final long = pick(short: false);
+
+    Widget group(String title, List<(int, NovelInfo)> items) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           child: Text(title, style: theme.textTheme.titleSmall),
         ),
-        for (final (index, novel) in items.indexed)
-          NovelListTile(item: novel, rank: index + 1),
+        for (final (rank, novel) in items)
+          NovelListTile(item: novel, rank: rank),
       ],
     );
     final groups = [

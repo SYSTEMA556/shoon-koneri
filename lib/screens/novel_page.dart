@@ -28,7 +28,6 @@ import 'package:novelty/screens/settings/reader_settings_page.dart';
 import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/utils/request_pacer.dart';
 import 'package:novelty/utils/settings_provider.dart';
-import 'package:novelty/utils/tablet_trial.dart';
 import 'package:novelty/widgets/gesture_shield.dart';
 import 'package:novelty/widgets/novel_content.dart';
 import 'package:novelty/widgets/persistent_page_storage.dart';
@@ -89,7 +88,6 @@ class NovelPage extends HookConsumerWidget {
       reduceReaderChrome,
       initialState: ReaderChrome(
         controlsVisible:
-            tabletTrial ||
             KoneriGuideHost.maybeOf(context)?.value == KoneriGuideStep.reader,
       ),
       initialAction: ReaderIntent.none,
@@ -332,8 +330,12 @@ class NovelPage extends HookConsumerWidget {
           unawaited(startReading(ep + 1, (_) => 0, announce: true));
         };
 
-        // 読み上げボタン：一時停止中なら再開、それ以外は開始位置を選ぶ
-        Future<void> onReadAloudPressed(AppSettings appSettings) async {
+        // 読み上げボタン：一時停止中なら再開、それ以外は今見えている所から読む。
+        // [choose] なら、どこから読むかを選んでもらう
+        Future<void> onReadAloudPressed(
+          AppSettings appSettings, {
+          bool choose = false,
+        }) async {
           final current = readAloud.value;
           if (current != null &&
               current.status == ReadAloudStatus.paused &&
@@ -353,12 +355,17 @@ class NovelPage extends HookConsumerWidget {
             isVertical: appSettings.isVertical,
             isPageFlip: appSettings.isPageFlip,
           );
+          final here = document.segmentIndexAtProgress(fraction);
+          if (!choose) {
+            await startReading(ep, (_) => here);
+            return;
+          }
           final choice = await showReadAloudStartSheet(context, [
             ReadAloudStartOption(
               icon: Icons.visibility_outlined,
               title: '今見ている辺りから',
               subtitle: 'この話の${(fraction * 100).round()}%の位置',
-              segmentIndex: document.segmentIndexAtProgress(fraction),
+              segmentIndex: here,
             ),
             const ReadAloudStartOption(
               icon: Icons.first_page,
@@ -539,7 +546,9 @@ class NovelPage extends HookConsumerWidget {
                     child: IconButton(
                       icon: const Icon(Icons.record_voice_over_outlined),
                       tooltip: '読み上げ',
-                      onPressed: () => unawaited(onReadAloudPressed(settings)),
+                      onPressed: () => unawaited(
+                        onReadAloudPressed(settings, choose: true),
+                      ),
                     ),
                   ),
                   // 読みながら文字サイズ・色調などを変えられるようにする
@@ -645,23 +654,27 @@ class NovelPage extends HookConsumerWidget {
                 controlsVisible: chrome.state.controlsVisible,
                 onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
-              // 読み上げ中（一時停止中を含む）は、今の文の帯を出す
+              // 読み上げ中（一時停止中を含む）は、今の文の帯を出す。
+              // 読み上げていなければ、同じ場所に始めるボタンを置く
               readAloudBar: switch (readAloud.value) {
                 final controller? when controller.isActive => ReadAloudBar(
                   controller: controller,
                 ),
+                _ when settings.readAloudButton => ReadAloudStartButton(
+                  onPressed: () => unawaited(onReadAloudPressed(settings)),
+                  onLongPress: () => unawaited(
+                    onReadAloudPressed(settings, choose: true),
+                  ),
+                ),
                 _ => null,
               },
-              readAloudTools: !chrome.state.controlsVisible
-                  ? null
-                  : switch (readAloud.value) {
-                      final controller? when controller.isActive =>
-                        ReadAloudTools(controller: controller),
-                      _ => ReadAloudStartButton(
-                        onPressed: () =>
-                            unawaited(onReadAloudPressed(settings)),
-                      ),
-                    },
+              readAloudBarHeight: readAloudBandHeight(context),
+              readAloudTools: switch (readAloud.value) {
+                final controller?
+                    when controller.isActive && chrome.state.controlsVisible =>
+                  ReadAloudTools(controller: controller),
+                _ => null,
+              },
             );
           },
           loading: () => Scaffold(

@@ -5,7 +5,11 @@ import 'package:novelty/sites/novel_source.dart';
 import 'package:novelty/widgets/popular_novels.dart';
 
 void main() {
-  Future<void> show(WidgetTester tester, Size size) async {
+  Future<void> show(
+    WidgetTester tester,
+    Size size, {
+    Set<(NovelSource, String)> known = const {},
+  }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -17,6 +21,7 @@ void main() {
             children: [
               PopularNovelsView(
                 source: NovelSource.narou,
+                known: known,
                 novels: [
                   for (var i = 0; i < 14; i++)
                     NovelInfo(
@@ -42,6 +47,19 @@ void main() {
     final right = tester.getTopLeft(find.text('作品1'));
     expect(left.dy, right.dy);
     expect(left.dx, lessThan(right.dx));
+  });
+
+  testWidgets('持っている作品は出さず、順位は繰り上げない', (tester) async {
+    await show(
+      tester,
+      const Size(1280, 1600),
+      known: {(NovelSource.narou, 'n0'), (NovelSource.kakuyomu, 'n2')},
+    );
+    expect(find.text('作品0'), findsNothing);
+    expect(find.text('作品2'), findsOneWidget);
+    // 連載は2位から6位まで、短編は1位から5位まで
+    expect(find.text('6'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
   });
 
   testWidgets('狭い画面では、連載の下に短編を並べる', (tester) async {
