@@ -44,6 +44,7 @@ class AppSettings {
     this.localGridShowNames = true,
     this.localGridSquare = false,
     this.koneriLoadingTips = true,
+    this.readAloudButton = true,
   });
 
   /// テーマモード (system, light, dark)。
@@ -155,6 +156,9 @@ class AppSettings {
   /// 読み込みが長引いた時に、コネリちゃんの小さなヒミツを表示するか。
   final bool koneriLoadingTips;
 
+  /// 読書画面の下に場所を取って、読み上げボタンをいつも見せるか。
+  final bool readAloudButton;
+
   /// ページボタンの設定（使わない場合は null）。
   TapZoneConfig? get tapZoneConfig => tapZoneEnabled
       ? TapZoneConfig(
@@ -200,6 +204,7 @@ class AppSettings {
     bool? localGridShowNames,
     bool? localGridSquare,
     bool? koneriLoadingTips,
+    bool? readAloudButton,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -236,6 +241,7 @@ class AppSettings {
       localGridShowNames: localGridShowNames ?? this.localGridShowNames,
       localGridSquare: localGridSquare ?? this.localGridSquare,
       koneriLoadingTips: koneriLoadingTips ?? this.koneriLoadingTips,
+      readAloudButton: readAloudButton ?? this.readAloudButton,
     );
   }
 }
@@ -250,6 +256,7 @@ class Settings extends _$Settings {
   static const _isIncognitoKey = 'is_incognito';
   static const _isPageFlipKey = 'is_page_flip';
   static const _isRubyEnabledKey = 'is_ruby_enabled';
+  static const _readAloudButtonKey = 'read_aloud_button';
   static const _isOfflineModeKey = 'is_offline_mode';
   static const _maxLineCharsKey = 'max_line_chars';
   static const _readerWidthPercentKey = 'reader_width_percent';
@@ -350,6 +357,7 @@ class Settings extends _$Settings {
         await repo.getBool(_localGridShowNamesKey) ?? true;
     final localGridSquare = await repo.getBool(_localGridSquareKey) ?? false;
     final koneriLoadingTips = await repo.getBool(_koneriLoadingTipsKey) ?? true;
+    final readAloudButton = await repo.getBool(_readAloudButtonKey) ?? true;
 
     return AppSettings(
       themeMode: ThemeMode.values[themeModeIndex],
@@ -385,6 +393,7 @@ class Settings extends _$Settings {
       localGridShowNames: localGridShowNames,
       localGridSquare: localGridSquare,
       koneriLoadingTips: koneriLoadingTips,
+      readAloudButton: readAloudButton,
     );
   }
 
@@ -749,6 +758,13 @@ class Settings extends _$Settings {
       rethrow;
     }
   }
+
+  /// 読み上げボタンをいつも見せるかを更新するメソッド。
+  Future<void> setReadAloudButton({required bool visible}) => _save(
+    'read aloud button',
+    (repo) => repo.setBool(_readAloudButtonKey, visible),
+    (current) => current.copyWith(readAloudButton: visible),
+  );
 
   /// ルビ表示設定を更新するメソッド。
   ///

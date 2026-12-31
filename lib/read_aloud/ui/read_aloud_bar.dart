@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
@@ -45,29 +46,49 @@ void applyReadAloudSettings(
   );
 }
 
+const double _sentenceFontSize = 15;
+const double _sentenceLineHeight = 1.4;
+
+/// 今の文（2行ぶん）の高さ。端末の文字の大きさに合わせる。
+double _sentenceHeight(BuildContext context) {
+  final size = MediaQuery.textScalerOf(context).scale(_sentenceFontSize);
+  return math.max(48, (size * _sentenceLineHeight * 2).ceilToDouble() + 2);
+}
+
+/// 読み上げの帯とボタンの高さ。
+///
+/// どちらも同じ高さにして、読み上げを始めても本文の枠が動かないようにする。
+double readAloudBandHeight(BuildContext context) =>
+    _sentenceHeight(context) + 15;
+
 /// 読み上げを始める大きなボタン（フォークで追加）。
 ///
-/// 読み上げていない間、操作バーと一緒に画面の下へ出す。
+/// 読み上げていない間、本文の下に置く。押すとすぐ読み始め、読み始めると
+/// 同じ場所が [ReadAloudBar] に変わる。
 /// 絵だけの小さなボタンでは気づきにくいので、文字を付けて目立たせる。
 class ReadAloudStartButton extends StatelessWidget {
   /// コンストラクタ。
-  const ReadAloudStartButton({required this.onPressed, super.key});
+  const ReadAloudStartButton({
+    required this.onPressed,
+    this.onLongPress,
+    super.key,
+  });
 
-  /// 押したとき（どこから読むかを選ぶシートを出す）。
+  /// 押したとき（今見えている所から読み始める）。
   final VoidCallback onPressed;
+
+  /// 長く押したとき（どこから読むかを選ぶ）。
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).shortestSide >= 600;
-    return Align(
-      alignment: Alignment.bottomCenter,
-      heightFactor: 1,
+    return Center(
       child: FilledButton.icon(
         style: FilledButton.styleFrom(
           backgroundColor: NoveltyStage.surface,
           foregroundColor: NoveltyStage.accent,
-          elevation: 6,
-          minimumSize: Size(wide ? 260 : 200, wide ? 72 : 56),
+          minimumSize: Size(wide ? 260 : 200, readAloudBandHeight(context)),
           textStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
             fontSize: wide ? 24 : 18,
             fontWeight: FontWeight.w700,
@@ -77,6 +98,7 @@ class ReadAloudStartButton extends StatelessWidget {
         icon: Icon(Icons.play_arrow_rounded, size: wide ? 40 : 30),
         label: const Text('読み上げ'),
         onPressed: onPressed,
+        onLongPress: onLongPress,
       ),
     );
   }
@@ -228,17 +250,13 @@ class _Panel extends StatelessWidget {
 class _NowReading extends StatelessWidget {
   const _NowReading({required this.controller});
 
-  static const double _fontSize = 15;
-  static const double _lineHeight = 1.4;
-
   final ReadAloudController controller;
 
   @override
   Widget build(BuildContext context) {
     final now = controller.currentSegment?.text.trim() ?? '';
-    final fontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
     return SizedBox(
-      height: (fontSize * _lineHeight * 2).ceilToDouble() + 2,
+      height: _sentenceHeight(context),
       child: Align(
         alignment: Alignment.centerLeft,
         // VOICEVOX が使えず端末の声で読んでいるときは知らせる
@@ -249,13 +267,13 @@ class _NowReading extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             strutStyle: const StrutStyle(
-              fontSize: _fontSize,
-              height: _lineHeight,
+              fontSize: _sentenceFontSize,
+              height: _sentenceLineHeight,
               forceStrutHeight: true,
             ),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontSize: _fontSize,
-              height: _lineHeight,
+              fontSize: _sentenceFontSize,
+              height: _sentenceLineHeight,
               color: error == null
                   ? NoveltyStage.text
                   : Theme.of(context).colorScheme.error,

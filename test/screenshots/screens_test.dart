@@ -794,6 +794,7 @@ void main() {
           ),
           positionBar: const SizedBox(height: 48),
           readAloudBar: ReadAloudBar(controller: controller),
+          readAloudBarHeight: 63,
           readAloudTools: controls
               ? ReadAloudTools(controller: controller)
               : null,
