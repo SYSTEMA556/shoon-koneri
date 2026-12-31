@@ -803,6 +803,44 @@ void main() {
     });
   }
 
+  // 縦書きの読み上げ中に操作バーを出しても、本文がバーに隠れない
+  for (final (name, menu) in const [
+    ('67_read_aloud_vertical_phone', false),
+    ('68_read_aloud_vertical_menu', true),
+  ]) {
+    screen('読み上げ $name', (tester) async {
+      final controller = _listeningController();
+      addTearDown(controller.dispose);
+      await shoot(
+        tester,
+        name,
+        LocalTextReaderPage(
+          title: '雨あがりの坂道',
+          elements: [
+            PlainText(
+              List.filled(
+                60,
+                '雨あがりの坂道を、ゆっくりと上っていく。ふと見上げた空に、'
+                '名前のない雲がひとつ浮かんでいた。',
+              ).join(),
+            ),
+          ],
+          sharedReadAloud: controller,
+        ),
+        prefs: const {'is_vertical': true, 'is_page_flip': true},
+        then: (t) async {
+          unawaited(controller.playFrom(4));
+          await controller.pause();
+          await t.pump(const Duration(seconds: 1));
+          if (menu) {
+            await t.tapAt(t.getCenter(find.byType(LocalTextReaderPage)));
+            await t.pump(const Duration(seconds: 1));
+          }
+        },
+      );
+    });
+  }
+
   // 始めるボタンが板へ開いていく途中（上から順に）
   screen('読み上げ 66 開く動き', (tester) async {
     final controller = _listeningController();

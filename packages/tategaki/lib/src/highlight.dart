@@ -38,18 +38,22 @@ class TategakiHighlight {
   void paintColumn(Canvas canvas, TategakiColumn column, Offset origin) {
     if (!overlapsColumn(column)) return;
     final paint = Paint()..color = color;
-    for (final placed in column.placedItems) {
-      if (!contains(placed.elementIndex)) continue;
-      canvas.drawRect(
-        Rect.fromLTWH(
-          origin.dx,
-          origin.dy + placed.inlineOffset,
-          column.width,
-          placed.item.advance,
-        ),
-        paint,
-      );
-    }
+    // 字ごとに分けて塗ると、縮めて描いたときなどに継ぎ目が細い線になって
+    // 見えるので、範囲の頭から終わりまでを1つの帯で塗る
+    final placed = [
+      for (final item in column.placedItems)
+        if (contains(item.elementIndex)) item,
+    ];
+    if (placed.isEmpty) return;
+    canvas.drawRect(
+      Rect.fromLTRB(
+        origin.dx,
+        origin.dy + placed.first.inlineOffset,
+        origin.dx + column.width,
+        origin.dy + placed.last.inlineOffset + placed.last.item.advance,
+      ),
+      paint,
+    );
   }
 
   @override

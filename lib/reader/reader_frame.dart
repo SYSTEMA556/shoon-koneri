@@ -7,6 +7,8 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -39,6 +41,8 @@ class ReaderFrame extends HookWidget {
     this.ink,
     this.readAloudBar,
     this.readAloudBarHeight = 0,
+    this.positionBarHeight = 48,
+    this.fitsContent = false,
     super.key,
   });
 
@@ -94,6 +98,16 @@ class ReaderFrame extends HookWidget {
   /// 読み上げを始めても終えても同じ高さなら、本文の枠は動かない。
   final double readAloudBarHeight;
 
+  /// [positionBar] の高さ。
+  final double positionBarHeight;
+
+  /// 操作バーを出している間、本文を縮めて、上下のバーの間に収めるか。
+  ///
+  /// 縦書きでは、列の頭と終わりがバーに隠れると文がつながらない。大きさの
+  /// 計算はやり直さず、描いた本文を紙ごと縮めるので、ページの区切りと数は
+  /// 変わらない。横書きは、スクロールで読めるので縮めない。
+  final bool fitsContent;
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -126,6 +140,11 @@ class ReaderFrame extends HookWidget {
       alpha: 0.12,
     );
 
+    final reveal = _useReveal(context, visible: controlsVisible);
+    final overlapTop = insets.controlsOverlap(
+      controlsHeight: controls.preferredSize.height,
+    );
+
     return Scaffold(
       // 本文の色調に合わせて、余白の背景も同じ色にする
       backgroundColor: background,
@@ -135,9 +154,20 @@ class ReaderFrame extends HookWidget {
           MediaQuery(
             data: readingMedia,
             child: ReaderOverlap(
-              top: insets.controlsOverlap(
-                controlsHeight: controls.preferredSize.height,
-              ),
+              top: overlapTop,
+              fit: fitsContent
+                  ? ReaderContentFit(
+                      shown: reveal.motion,
+                      top: overlapTop,
+                      // 位置バーが出てくると、読み上げの板も同じだけ上がる
+                      bottom: math.max(
+                        0,
+                        insets.chrome.bottom +
+                            positionBarHeight -
+                            insets.reading.padding.bottom,
+                      ),
+                    )
+                  : null,
               bottom: readAloudBar == null
                   ? 0
                   : readAloudBarHeight + readAloudBarGap * 2,
@@ -214,6 +244,40 @@ class ReaderFrame extends HookWidget {
   }
 }
 
+/// 出し入れの動き。[visible] に合わせて、0（隠す）と 1（出す）の間を進む。
+///
+/// 操作バー・位置バーと、本文を縮める動きの足並みをそろえるため、同じものを
+/// 使う。
+({AnimationController controller, Animation<double> motion}) _useReveal(
+  BuildContext context, {
+  required bool visible,
+}) {
+  // 端末でアニメーションを止めていれば、動かさずに出し入れする
+  final still = MediaQuery.disableAnimationsOf(context);
+  final controller = useAnimationController(
+    duration: ReaderFrame.revealDuration,
+    reverseDuration: ReaderFrame.concealDuration,
+    initialValue: visible ? 1 : 0,
+  );
+  useEffect(() {
+    if (still) {
+      controller.value = visible ? 1 : 0;
+    } else if (visible) {
+      unawaited(controller.forward());
+    } else {
+      unawaited(controller.reverse());
+    }
+    return null;
+  }, [visible, still]);
+  // 出るときは減速して止まり、消えるときはその逆（加速して去る）
+  final motion = useMemoized(
+    () => CurvedAnimation(parent: controller, curve: Curves.easeOutCubic),
+    [controller],
+  );
+  useEffect(() => motion.dispose, [motion]);
+  return (controller: controller, motion: motion);
+}
+
 /// 画面の端（[_Reveal] で、中身が出てくる側）。
 enum _Edge { top, bottom }
 
@@ -235,29 +299,7 @@ class _Reveal extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 端末でアニメーションを止めていれば、動かさずに出し入れする
-    final still = MediaQuery.disableAnimationsOf(context);
-    final controller = useAnimationController(
-      duration: ReaderFrame.revealDuration,
-      reverseDuration: ReaderFrame.concealDuration,
-      initialValue: visible ? 1 : 0,
-    );
-    useEffect(() {
-      if (still) {
-        controller.value = visible ? 1 : 0;
-      } else if (visible) {
-        unawaited(controller.forward());
-      } else {
-        unawaited(controller.reverse());
-      }
-      return null;
-    }, [visible, still]);
-    // 出るときは減速して止まり、消えるときはその逆（加速して去る）
-    final motion = useMemoized(
-      () => CurvedAnimation(parent: controller, curve: Curves.easeOutCubic),
-      [controller],
-    );
-    useEffect(() => motion.dispose, [motion]);
+    final (:controller, :motion) = _useReveal(context, visible: visible);
     // 消えきったら、中身を外す
     final gone = useListenableSelector(
       controller,
@@ -365,8 +407,12 @@ class ReaderOverlap extends InheritedWidget {
     required this.top,
     required super.child,
     this.bottom = 0,
+    this.fit,
     super.key,
   });
+
+  /// 操作バーを出したときの、本文の縮め方（縮めなければ null）。
+  final ReaderContentFit? fit;
 
   /// 操作バーを出したとき、本文（[ReaderContentInsets] の内側）の上の端から
   /// 重なる高さ。
@@ -385,7 +431,9 @@ class ReaderOverlap extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ReaderOverlap oldWidget) =>
-      top != oldWidget.top || bottom != oldWidget.bottom;
+      top != oldWidget.top ||
+      bottom != oldWidget.bottom ||
+      fit != oldWidget.fit;
 }
 
 /// 本文を、端末の余白を避けた内側に収める。
@@ -404,8 +452,82 @@ class ReaderContentInsets extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.only(bottom: ReaderOverlap.bottomOf(context)),
-      child: child,
+      child: _FittedContent(
+        fit: context
+            .dependOnInheritedWidgetOfExactType<ReaderOverlap>()
+            ?.fit,
+        child: child,
+      ),
     ),
+  );
+}
+
+/// 操作バーを出したときの、本文の縮め方。
+@immutable
+class ReaderContentFit {
+  /// コンストラクタ。
+  const ReaderContentFit({
+    required this.shown,
+    required this.top,
+    required this.bottom,
+  });
+
+  /// 操作バーの出具合（0 で隠れ、1 で出きる）。
+  final Animation<double> shown;
+
+  /// 出きったとき、本文の上の端から隠れる高さ。
+  final double top;
+
+  /// 出きったとき、本文の下の端から隠れる高さ。
+  final double bottom;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReaderContentFit &&
+      other.shown == shown &&
+      other.top == top &&
+      other.bottom == bottom;
+
+  @override
+  int get hashCode => Object.hash(shown, top, bottom);
+}
+
+/// 本文を、描く大きさだけ縮めて、上下のバーの間に収める。
+///
+/// 本文に渡す枠の大きさは変えない。指の場所から文字を探す計算は、描いた
+/// 場所をもとにするので、縮めている間もたたいた文字に当たる。
+class _FittedContent extends StatelessWidget {
+  const _FittedContent({required this.fit, required this.child});
+
+  final ReaderContentFit? fit;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final fit = this.fit;
+      final height = box.maxHeight;
+      final room = height - (fit?.top ?? 0) - (fit?.bottom ?? 0);
+      return AnimatedBuilder(
+        animation: fit?.shown ?? kAlwaysDismissedAnimation,
+        child: child,
+        builder: (context, child) {
+          final shown = fit == null || room <= 0 ? 0.0 : fit.shown.value;
+          final scale = lerpDouble(1, room / height, shown)!;
+          return Transform(
+            transform: Matrix4.identity()
+              ..translateByDouble(
+                box.maxWidth * (1 - scale) / 2,
+                (fit?.top ?? 0) * shown,
+                0,
+                1,
+              )
+              ..scaleByDouble(scale, scale, 1, 1),
+            child: child,
+          );
+        },
+      );
+    },
   );
 }
 
