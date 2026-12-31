@@ -215,7 +215,10 @@ void main() {
       await pumpReader(tester, isVertical: true, button: false);
 
       expect(find.byType(ReadAloudStartButton), findsNothing);
-      expect(tester.getRect(find.byType(TategakiText)).bottom, greaterThan(750));
+      expect(
+        tester.getRect(find.byType(TategakiText)).bottom,
+        greaterThan(750),
+      );
       await drain(tester);
     });
   });
