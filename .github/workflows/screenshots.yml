@@ -51,7 +51,7 @@ jobs:
       - name: Print small copies
         run: |
           sudo apt-get install -y -qq imagemagick >/dev/null
-          for f in test/screenshots/goldens/6*_trial_*.png; do
+          for f in test/screenshots/goldens/*.png; do
             convert "$f" -resize 25% -quality 60 /tmp/s.jpg
             echo "IMG $(basename "$f") $(base64 -w0 /tmp/s.jpg)"
           done
