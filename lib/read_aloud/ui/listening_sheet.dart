@@ -69,13 +69,7 @@ Future<void> showSpeedSheet(BuildContext context, ReadAloudController c) =>
     backgroundColor: NoveltyStage.surface,
     builder: (sheetContext) => SafeArea(
       child: SingleChildScrollView(
-        // 数字を打つキーボードに隠れないよう、その分だけ持ち上げる
-        padding: EdgeInsets.fromLTRB(
-          24,
-          0,
-          24,
-          24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
+        padding: sheetPaddingAboveKeyboard(sheetContext),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -893,12 +887,7 @@ class _CastSheetState extends State<_CastSheet> {
         if (installed?.contains(v.model) ?? false) v.voice: v.name,
     };
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        NoveltySpace.xl,
-        0,
-        NoveltySpace.xl,
-        NoveltySpace.xl + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: sheetPaddingAboveKeyboard(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -8,28 +8,10 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:novelty/read_aloud/pronunciation/fixable_words.dart';
 import 'package:novelty/read_aloud/pronunciation/reading_dictionary.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
-
-/// 文を、押せる言葉とそれ以外に分ける。
-///
-/// 言葉とみなすのは、漢字・カタカナ・英字の続き。
-List<({String text, bool isWord})> splitFixableWords(String sentence) {
-  final word = RegExp('[㐀-鿿々〆ヶ]+|[ァ-ヴー]+|[A-Za-zＡ-Ｚａ-ｚ]+');
-  final parts = <({String text, bool isWord})>[];
-  var end = 0;
-  for (final match in word.allMatches(sentence)) {
-    if (match.start > end) {
-      parts.add((text: sentence.substring(end, match.start), isWord: false));
-    }
-    parts.add((text: match[0]!, isWord: true));
-    end = match.end;
-  }
-  if (end < sentence.length) {
-    parts.add((text: sentence.substring(end), isWord: false));
-  }
-  return parts;
-}
+import 'package:novelty/theme/novelty_design.dart';
 
 /// 「よみがなを修正」シートを出す。
 Future<void> showReadingFixSheet(
@@ -72,6 +54,9 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
   int? _segment;
   late bool _onlyThisWork = _scope != null;
 
+  // 一度保存を押したあとは、足りない欄に理由を出す
+  bool _hasTriedToSave = false;
+
   String? get _scope => widget.controller.dictionaryScope;
 
   @override
@@ -95,11 +80,21 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
     _readingFocus.requestFocus();
   }
 
-  bool get _canSave =>
-      _word.text.trim().isNotEmpty && _reading.text.trim().isNotEmpty;
+  /// 「直す言葉」の欄に出す、保存できない理由（無ければ null）。
+  String? get _wordError => _word.text.trim().isEmpty
+      ? '直したい言葉を、上から押すか入力してください'
+      : null;
+
+  /// 「正しい読み」の欄に出す、保存できない理由（無ければ null）。
+  String? get _readingError =>
+      _reading.text.trim().isEmpty ? '読みを入れてください' : null;
 
   Future<void> _save() async {
-    if (!_canSave) return;
+    final canSave = _wordError == null && _readingError == null;
+    if (!canSave) {
+      setState(() => _hasTriedToSave = true);
+      return;
+    }
     final navigator = Navigator.of(context);
     await _dictionary.put(
       ReadingRule(
@@ -114,6 +109,12 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
     navigator.pop(_segment ?? widget.controller.index);
   }
 
+  // 欄の下の説明と理由は、狭い画面や大きな文字でも切れないよう折り返す
+  static const int _noteMaxLines = 3;
+
+  // 区切った言葉の間。離しすぎると、ひと続きの文に見えなくなる
+  static const double _partGap = 2;
+
   Widget _sentence(BuildContext context, String label, int index) {
     final theme = Theme.of(context);
     final style = theme.textTheme.titleMedium?.copyWith(height: 1.4);
@@ -122,11 +123,11 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(label, style: theme.textTheme.labelLarge),
-        const SizedBox(height: 4),
+        const SizedBox(height: NoveltySpace.xs),
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 2,
-          runSpacing: 4,
+          spacing: _partGap,
+          runSpacing: NoveltySpace.xs,
           children: [
             for (final part in splitFixableWords(text))
               if (part.isWord)
@@ -140,7 +141,7 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
                 Text(part.text, style: style),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: NoveltySpace.l),
       ],
     );
   }
@@ -151,12 +152,7 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
     final segments = widget.controller.document.segments;
     final now = widget.controller.index;
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: sheetPaddingAboveKeyboard(context),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,28 +175,36 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
             ],
           ),
           const Text('直したい言葉を押してください'),
-          const SizedBox(height: 16),
+          const SizedBox(height: NoveltySpace.l),
           if (now > 0 && now <= segments.length)
             _sentence(context, 'ひとつ前の文', now - 1),
           if (now < segments.length) _sentence(context, '今の文', now),
           TextField(
             controller: _word,
-            decoration: const InputDecoration(
-              labelText: '直す言葉（長すぎたら、ここで削れます）',
+            decoration: InputDecoration(
+              labelText: '直す言葉',
+              helperText: '押した言葉が入ります。文字を足したり消したりできます',
+              helperMaxLines: _noteMaxLines,
+              errorText: _hasTriedToSave ? _wordError : null,
+              errorMaxLines: _noteMaxLines,
             ),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: NoveltySpace.m),
           TextField(
             controller: _reading,
             focusNode: _readingFocus,
-            decoration: const InputDecoration(
-              labelText: '正しい読み（ひらがな・カタカナ）',
+            decoration: InputDecoration(
+              labelText: '正しい読み',
+              helperText: 'ひらがなかカタカナで入れてください',
+              helperMaxLines: _noteMaxLines,
+              errorText: _hasTriedToSave ? _readingError : null,
+              errorMaxLines: _noteMaxLines,
             ),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => unawaited(_save()),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: NoveltySpace.l),
           if (_scope != null)
             SegmentedButton<bool>(
               segments: const [
@@ -211,10 +215,12 @@ class _ReadingFixSheetState extends State<_ReadingFixSheet> {
               onSelectionChanged: (v) =>
                   setState(() => _onlyThisWork = v.first),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: NoveltySpace.l),
           FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
-            onPressed: _canSave ? () => unawaited(_save()) : null,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, primaryButtonMinHeight),
+            ),
+            onPressed: () => unawaited(_save()),
             child: const Text('保存して読み直す'),
           ),
         ],
