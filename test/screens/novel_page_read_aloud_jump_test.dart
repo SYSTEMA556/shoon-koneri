@@ -28,7 +28,7 @@ class _Settings extends Settings {
     isIncognito: false,
     isPageFlip: false,
     isRubyEnabled: false,
-    readAloudButton: false,
+    isReadAloudButtonAlwaysVisible: false,
     // 場面ごとに速さを変えない（どの文も、選んだ速さのまま読む）
     ttsActing: 0,
   );

@@ -12,7 +12,6 @@ import 'package:novelty/local_library/ui/local_text_reader_page.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
-import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_start_button.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/novel_content_view.dart';
@@ -22,13 +21,13 @@ import 'package:tategaki/tategaki.dart';
 class _ReaderSettings extends Settings {
   _ReaderSettings({
     required this.isVertical,
-    required this.tapZones,
-    this.button = true,
+    required this.hasTapZones,
+    this.isReadAloudButtonAlwaysVisible = true,
   });
 
   final bool isVertical;
-  final bool tapZones;
-  final bool button;
+  final bool hasTapZones;
+  final bool isReadAloudButtonAlwaysVisible;
 
   @override
   Future<AppSettings> build() async => AppSettings(
@@ -39,8 +38,8 @@ class _ReaderSettings extends Settings {
     isIncognito: false,
     isPageFlip: false,
     isRubyEnabled: false,
-    readAloudButton: button,
-    tapZoneEnabled: tapZones,
+    isReadAloudButtonAlwaysVisible: isReadAloudButtonAlwaysVisible,
+    tapZoneEnabled: hasTapZones,
   );
 }
 
@@ -115,8 +114,8 @@ void main() {
   Future<void> pumpReader(
     WidgetTester tester, {
     bool isVertical = false,
-    bool tapZones = false,
-    bool button = true,
+    bool hasTapZones = false,
+    bool isReadAloudButtonAlwaysVisible = true,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -135,8 +134,8 @@ void main() {
           settingsProvider.overrideWith(
             () => _ReaderSettings(
               isVertical: isVertical,
-              tapZones: tapZones,
-              button: button,
+              hasTapZones: hasTapZones,
+              isReadAloudButtonAlwaysVisible: isReadAloudButtonAlwaysVisible,
             ),
           ),
           localLibraryStoreProvider.overrideWith(
@@ -213,7 +212,11 @@ void main() {
     });
 
     testWidgets('設定で消すと、ボタンの場所も取らない', (tester) async {
-      await pumpReader(tester, isVertical: true, button: false);
+      await pumpReader(
+        tester,
+        isVertical: true,
+        isReadAloudButtonAlwaysVisible: false,
+      );
 
       expect(find.byType(ReadAloudStartButton), findsNothing);
       expect(
@@ -270,7 +273,7 @@ void main() {
     });
 
     testWidgets('ページボタンの上の文でも、2回たたけばその文へ移る', (tester) async {
-      await pumpReader(tester, tapZones: true);
+      await pumpReader(tester, hasTapZones: true);
       await startAt(tester, 0);
       final position = onLine(tester, 2);
 

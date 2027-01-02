@@ -98,7 +98,8 @@ class NovelPage extends HookConsumerWidget {
     // しない（出し入れで画面の大きさが変わる端末でも、本文を動かさない）。
     // 設定を読み込むまでは、決めつけずに隠しておく
     final pinsBottom =
-        ref.watch(settingsProvider).value?.readAloudButton ?? false;
+        ref.watch(settingsProvider).value?.isReadAloudButtonAlwaysVisible ??
+        false;
     // そうでなければ、読んでいる間は端末のバーを隠し、操作バーを出している
     // 間は一緒に出す
     useReaderSystemBars(
@@ -526,6 +527,10 @@ class NovelPage extends HookConsumerWidget {
 
         return settings.when(
           data: (settings) {
+            // 始めるボタンと読み上げ中の板は、同じ場所に出す。読み上げ中
+            // （一時停止中を含む）は、設定に関わらず出したままにする
+            final isReadAloudDockVisible =
+                isReading || settings.isReadAloudButtonAlwaysVisible;
             return ReaderFrame(
               background: settings.colorTheme.background,
               ink: settings.colorTheme.text,
@@ -666,9 +671,7 @@ class NovelPage extends HookConsumerWidget {
                 controlsVisible: chrome.state.controlsVisible,
                 onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
-              // 読み上げを始めるボタン。押すと、同じ場所で板に開き、
-              // 読み上げ中（一時停止中を含む）は出したままにする
-              readAloudBar: isReading || settings.readAloudButton
+              readAloudBar: isReadAloudDockVisible
                   ? ReadAloudDock(
                       controller: readAloud.value,
                       onStart: () => unawaited(onReadAloudPressed(settings)),

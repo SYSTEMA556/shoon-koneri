@@ -44,7 +44,7 @@ class AppSettings {
     this.localGridShowNames = true,
     this.localGridSquare = false,
     this.koneriLoadingTips = true,
-    this.readAloudButton = true,
+    this.isReadAloudButtonAlwaysVisible = true,
   });
 
   /// テーマモード (system, light, dark)。
@@ -157,7 +157,7 @@ class AppSettings {
   final bool koneriLoadingTips;
 
   /// 読書画面の下に場所を取って、読み上げボタンをいつも見せるか。
-  final bool readAloudButton;
+  final bool isReadAloudButtonAlwaysVisible;
 
   /// ページボタンの設定（使わない場合は null）。
   TapZoneConfig? get tapZoneConfig => tapZoneEnabled
@@ -204,7 +204,7 @@ class AppSettings {
     bool? localGridShowNames,
     bool? localGridSquare,
     bool? koneriLoadingTips,
-    bool? readAloudButton,
+    bool? isReadAloudButtonAlwaysVisible,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -241,7 +241,9 @@ class AppSettings {
       localGridShowNames: localGridShowNames ?? this.localGridShowNames,
       localGridSquare: localGridSquare ?? this.localGridSquare,
       koneriLoadingTips: koneriLoadingTips ?? this.koneriLoadingTips,
-      readAloudButton: readAloudButton ?? this.readAloudButton,
+      isReadAloudButtonAlwaysVisible:
+          isReadAloudButtonAlwaysVisible ??
+          this.isReadAloudButtonAlwaysVisible,
     );
   }
 }
@@ -357,7 +359,8 @@ class Settings extends _$Settings {
         await repo.getBool(_localGridShowNamesKey) ?? true;
     final localGridSquare = await repo.getBool(_localGridSquareKey) ?? false;
     final koneriLoadingTips = await repo.getBool(_koneriLoadingTipsKey) ?? true;
-    final readAloudButton = await repo.getBool(_readAloudButtonKey) ?? true;
+    final isReadAloudButtonAlwaysVisible =
+        await repo.getBool(_readAloudButtonKey) ?? true;
 
     return AppSettings(
       themeMode: ThemeMode.values[themeModeIndex],
@@ -393,7 +396,7 @@ class Settings extends _$Settings {
       localGridShowNames: localGridShowNames,
       localGridSquare: localGridSquare,
       koneriLoadingTips: koneriLoadingTips,
-      readAloudButton: readAloudButton,
+      isReadAloudButtonAlwaysVisible: isReadAloudButtonAlwaysVisible,
     );
   }
 
@@ -760,10 +763,12 @@ class Settings extends _$Settings {
   }
 
   /// 読み上げボタンをいつも見せるかを更新するメソッド。
-  Future<void> setReadAloudButton({required bool visible}) => _save(
+  Future<void> setReadAloudButtonAlwaysVisible({
+    required bool isVisible,
+  }) => _save(
     'read aloud button',
-    (repo) => repo.setBool(_readAloudButtonKey, visible),
-    (current) => current.copyWith(readAloudButton: visible),
+    (repo) => repo.setBool(_readAloudButtonKey, isVisible),
+    (current) => current.copyWith(isReadAloudButtonAlwaysVisible: isVisible),
   );
 
   /// ルビ表示設定を更新するメソッド。

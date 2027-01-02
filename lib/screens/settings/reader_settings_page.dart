@@ -235,11 +235,11 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
         SwitchListTile(
           title: const Text('読み上げボタンをいつも見せる'),
           subtitle: const Text('シークバーと戻るボタンも、画面の下に出したままにします'),
-          value: settings.readAloudButton,
+          value: settings.isReadAloudButtonAlwaysVisible,
           onChanged: (value) => unawaited(
             ref
                 .read(settingsProvider.notifier)
-                .setReadAloudButton(visible: value),
+                .setReadAloudButtonAlwaysVisible(isVisible: value),
           ),
         ),
         SwitchListTile(

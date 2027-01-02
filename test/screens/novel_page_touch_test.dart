@@ -30,7 +30,7 @@ class _PagedSettings extends Settings {
     isIncognito: false,
     isPageFlip: true,
     isRubyEnabled: true,
-    readAloudButton: false,
+    isReadAloudButtonAlwaysVisible: false,
     tapZoneEnabled: tapZones,
   );
 }
