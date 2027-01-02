@@ -165,6 +165,55 @@ void main() {
       expect(after, before);
     });
 
+    testWidgets('高さが変わっても、読み始め側に見えていた文字を保つ', (tester) async {
+      // 1列が 12 文字（高さ 200）または 6 文字（高さ 100）になる。
+      // 600 番は、どちらでも列の先頭
+      const firstOnScreen = 600;
+      final elements = List.generate(2000, (_) => const TategakiChar('あ'));
+      final controller = TategakiTextController();
+      final locator = TategakiLocator();
+      addTearDown(controller.dispose);
+
+      Future<void> pumpWithHeight(double height) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: DefaultTextStyle(
+                style: style,
+                child: SizedBox(
+                  height: height,
+                  // 本を読む画面と同じく、右から左へ並べる
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: TategakiText(
+                      elements,
+                      height: height,
+                      controller: controller,
+                      locator: locator,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      // 右の端の列の、いちばん上の文字
+      int? elementAtStart() => locator.elementAt(
+        tester.getTopRight(find.byType(TategakiText)) + const Offset(-4, 4),
+      );
+
+      await pumpWithHeight(200);
+      controller.jumpToElement(firstOnScreen);
+      await tester.pumpAndSettle();
+      expect(elementAtStart(), firstOnScreen);
+
+      await pumpWithHeight(100);
+      await tester.pumpAndSettle();
+      expect(elementAtStart(), firstOnScreen);
+    });
+
     testWidgets('列間にcolumnSpacingのスペースが入る', (tester) async {
       // 高さを小さくして複数列を生成する
       final elements = List.generate(

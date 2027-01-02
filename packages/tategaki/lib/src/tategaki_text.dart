@@ -256,40 +256,53 @@ class _TategakiTextState extends State<TategakiText> {
   /// 現在の入力に対応する列エンジンを返す
   TategakiColumnEngine get _currentEngine {
     final style = DefaultTextStyle.of(context).style;
-    if (_engine == null ||
-        !identical(_cachedElements, widget.elements) ||
-        _cachedHeight != widget.height ||
-        _cachedStyle != style) {
-      // 高さだけが変わったら（読み上げの帯の出入りなど）、列を組み直した
-      // あとも、読み始め側に見えていた文字を同じ所に置く
-      final previous = _engine;
-      if (previous != null &&
-          identical(_cachedElements, widget.elements) &&
-          _cachedHeight != widget.height &&
-          _scrollController.hasClients &&
-          _scrollController.position.pixels > 0) {
-        final first = ColumnStrip.firstVisibleElement(
-          _scrollController.position.pixels,
-          _columnsOf(previous),
-        );
-        if (first != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _revealElement(first, jump: true);
-          });
-        }
-      }
-      _engine = TategakiColumnEngine(
-        elements: widget.elements,
-        maxHeight: widget.height,
-        textStyle: style,
-      );
-      _cachedElements = widget.elements;
-      _cachedHeight = widget.height;
-      _cachedStyle = style;
-      _computedCount = 0;
-      _extendScheduled = false;
+    final hasSameElements = identical(_cachedElements, widget.elements);
+    final hasSameHeight = _cachedHeight == widget.height;
+    final hasSameStyle = _cachedStyle == style;
+    final current = _engine;
+    if (current != null && hasSameElements && hasSameHeight && hasSameStyle) {
+      return current;
     }
-    return _engine!;
+
+    // 文章はそのままで高さが変わったら（読み上げの帯の出入りなど）、列を
+    // 組み直したあとも読んでいた所を保つ
+    if (current != null && hasSameElements && !hasSameHeight) {
+      _keepFirstVisibleElement(current);
+    }
+
+    final engine = TategakiColumnEngine(
+      elements: widget.elements,
+      maxHeight: widget.height,
+      textStyle: style,
+    );
+    _engine = engine;
+    _cachedElements = widget.elements;
+    _cachedHeight = widget.height;
+    _cachedStyle = style;
+    _computedCount = 0;
+    _extendScheduled = false;
+    return engine;
+  }
+
+  /// [previous] の列で読み始め側に見えていた文字を、次の描画のあと、同じ所に
+  /// 置き直す
+  ///
+  /// 列を組み直す前に呼ぶ。見えていた文字は組み直す前の列からしか分からず、
+  /// 動かす先は組み直した列を並べ終えるまで決まらないため、描画のあとに動かす。
+  void _keepFirstVisibleElement(TategakiColumnEngine previous) {
+    if (!_scrollController.hasClients) return;
+    final pixels = _scrollController.position.pixels;
+    if (pixels <= 0) return;
+
+    final first = ColumnStrip.firstVisibleElement(
+      pixels,
+      _columnsOf(previous),
+    );
+    if (first == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealElement(first, jump: true);
+    });
   }
 
   /// 列を [_extendBatch] 個だけ追加計算して _computedCount を更新する
