@@ -15,6 +15,7 @@ import 'package:novelty/read_aloud/pronunciation/reading_dictionary.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_bar_layout.dart';
 import 'package:novelty/reader/episode_slots.dart';
 import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';
@@ -92,8 +93,20 @@ class NovelPage extends HookConsumerWidget {
       ),
       initialAction: ReaderIntent.none,
     );
-    // 読んでいる間は端末のバーを隠し、操作バーを出している間は一緒に出す
-    useReaderSystemBars(ref, hidden: !chrome.state.controlsVisible);
+    // 「読み上げボタンをいつも見せる」なら、画面の下（読み上げ・位置バー・
+    // 端末のナビゲーションバー）は出したままにする。状態バーは出し入れ
+    // しない（出し入れで画面の大きさが変わる端末でも、本文を動かさない）。
+    // 設定を読み込むまでは、決めつけずに隠しておく
+    final pinsBottom =
+        ref.watch(settingsProvider).value?.isReadAloudButtonAlwaysVisible ??
+        false;
+    // そうでなければ、読んでいる間は端末のバーを隠し、操作バーを出している
+    // 間は一緒に出す
+    useReaderSystemBars(
+      ref,
+      hidden: pinsBottom || !chrome.state.controlsVisible,
+      keepsNavigation: pinsBottom,
+    );
 
     // 話ごとの位置表示・シークバー（PageViewは前後の話を組み直すため、
     // 話の番号ごとに持ち、画面を閉じるときにまとめて片付ける）
@@ -330,8 +343,12 @@ class NovelPage extends HookConsumerWidget {
           unawaited(startReading(ep + 1, (_) => 0, announce: true));
         };
 
-        // 読み上げボタン：一時停止中なら再開、それ以外は開始位置を選ぶ
-        Future<void> onReadAloudPressed(AppSettings appSettings) async {
+        // 読み上げボタン：一時停止中なら再開、それ以外は今見えている所から読む。
+        // [choose] なら、どこから読むかを選んでもらう
+        Future<void> onReadAloudPressed(
+          AppSettings appSettings, {
+          bool choose = false,
+        }) async {
           final current = readAloud.value;
           if (current != null &&
               current.status == ReadAloudStatus.paused &&
@@ -351,12 +368,17 @@ class NovelPage extends HookConsumerWidget {
             isVertical: appSettings.isVertical,
             isPageFlip: appSettings.isPageFlip,
           );
+          final here = document.segmentIndexAtProgress(fraction);
+          if (!choose) {
+            await startReading(ep, (_) => here);
+            return;
+          }
           final choice = await showReadAloudStartSheet(context, [
             ReadAloudStartOption(
               icon: Icons.visibility_outlined,
               title: '今見ている辺りから',
               subtitle: 'この話の${(fraction * 100).round()}%の位置',
-              segmentIndex: document.segmentIndexAtProgress(fraction),
+              segmentIndex: here,
             ),
             const ReadAloudStartOption(
               icon: Icons.first_page,
@@ -505,6 +527,10 @@ class NovelPage extends HookConsumerWidget {
 
         return settings.when(
           data: (settings) {
+            // 始めるボタンと読み上げ中の板は、同じ場所に出す。読み上げ中
+            // （一時停止中を含む）は、設定に関わらず出したままにする
+            final isReadAloudDockVisible =
+                isReading || settings.isReadAloudButtonAlwaysVisible;
             return ReaderFrame(
               background: settings.colorTheme.background,
               ink: settings.colorTheme.text,
@@ -537,7 +563,9 @@ class NovelPage extends HookConsumerWidget {
                     child: IconButton(
                       icon: const Icon(Icons.record_voice_over_outlined),
                       tooltip: '読み上げ',
-                      onPressed: () => unawaited(onReadAloudPressed(settings)),
+                      onPressed: () => unawaited(
+                        onReadAloudPressed(settings, choose: true),
+                      ),
                     ),
                   ),
                   // 読みながら文字サイズ・色調などを変えられるようにする
@@ -643,13 +671,19 @@ class NovelPage extends HookConsumerWidget {
                 controlsVisible: chrome.state.controlsVisible,
                 onToggleControls: () => chrome.dispatch(ReaderIntent.menu),
               ),
-              // 読み上げ中（一時停止中を含む）は操作ボタンを出す
-              readAloudBar: switch (readAloud.value) {
-                final controller? when controller.isActive => ReadAloudBar(
-                  controller: controller,
-                ),
-                _ => null,
-              },
+              readAloudBar: isReadAloudDockVisible
+                  ? ReadAloudDock(
+                      controller: readAloud.value,
+                      onStart: () => unawaited(onReadAloudPressed(settings)),
+                      onChooseStart: () => unawaited(
+                        onReadAloudPressed(settings, choose: true),
+                      ),
+                    )
+                  : null,
+              readAloudBarHeight: readAloudBandHeight(context),
+              pinnedPositionBarHeight: pinsBottom
+                  ? ReaderPositionBar.height
+                  : null,
             );
           },
           loading: () => Scaffold(

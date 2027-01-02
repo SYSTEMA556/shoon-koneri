@@ -38,6 +38,8 @@ class ReaderFrame extends HookWidget {
     required this.positionBar,
     this.ink,
     this.readAloudBar,
+    this.readAloudBarHeight = 0,
+    this.pinnedPositionBarHeight,
     super.key,
   });
 
@@ -46,6 +48,12 @@ class ReaderFrame extends HookWidget {
 
   /// 読み上げの操作と、その下のもの（位置バー、または画面の下の端）との間隔。
   static const double readAloudBarGap = 8;
+
+  /// 画面の下に置く操作（読み上げの板とシークバー）の、いちばん広い幅。
+  ///
+  /// タブレットや横向きでは、画面いっぱいに伸ばさず、ここで止めて中央に
+  /// そろえる。
+  static const double toolsMaxWidth = 560;
 
   /// 操作バーと位置バーが、滑り出てくるのにかける時間。
   static const Duration revealDuration = Duration(milliseconds: 250);
@@ -77,8 +85,23 @@ class ReaderFrame extends HookWidget {
   /// 今のページ（位置）とシークバー。
   final Widget positionBar;
 
-  /// 読み上げの操作（読み上げていなければ null）。
+  /// 本文の下に場所を取って置く、読み上げの帯やボタン（置かなければ null）。
+  ///
+  /// ずっと出ているので、本文に重ねず、本文をその上で終わらせる。
   final Widget? readAloudBar;
+
+  /// [readAloudBar] の高さ。
+  ///
+  /// 読み上げを始めても終えても同じ高さなら、本文の枠は動かない。
+  final double readAloudBarHeight;
+
+  /// 位置バーを、読んでいる間も出したままにするときの、位置バーの高さ
+  /// （操作バーと一緒に出し入れするなら null）。
+  ///
+  /// 出したままにするときは、端末のナビゲーションバーも出しておく
+  /// （`useReaderSystemBars`）。本文はその上で終わらせるので、画面の下は
+  /// 操作バーを出しても隠しても変わらない。
+  final double? pinnedPositionBarHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -92,12 +115,17 @@ class ReaderFrame extends HookWidget {
     // 覚えている余白に、今届いている余白を足し込む
     final memory = useRef(ReaderInsets.first(device));
     final insets = memory.value = memory.value.observed(device);
+    final pinnedHeight = pinnedPositionBarHeight;
+    final pinned = pinnedHeight != null;
 
-    // 本文には、端末のバーが隠れているときの余白だけを見せる
+    // 本文には、端末のバーが隠れているときの余白だけを見せる。位置バーを
+    // 出したままにするときの下の余白は、枠のほうでまとめて空ける
+    EdgeInsets forReading(EdgeInsets insets) =>
+        pinned ? insets.copyWith(bottom: 0) : insets;
     final readingMedia = media.copyWith(
-      padding: insets.reading.padding,
-      viewPadding: insets.reading.viewPadding,
-      systemGestureInsets: insets.reading.systemGestureInsets,
+      padding: forReading(insets.reading.padding),
+      viewPadding: forReading(insets.reading.viewPadding),
+      systemGestureInsets: forReading(insets.reading.systemGestureInsets),
     );
     // 操作バーと位置バーには、端末のバーが出ているときの余白を見せる。
     // 端末のバーが出てくる前から、出たあとの場所に置いておける
@@ -124,6 +152,11 @@ class ReaderFrame extends HookWidget {
               top: insets.controlsOverlap(
                 controlsHeight: controls.preferredSize.height,
               ),
+              bottom:
+                  (readAloudBar == null
+                      ? 0
+                      : readAloudBarHeight + readAloudBarGap * 2) +
+                  (pinned ? pinnedHeight + insets.chrome.bottom : 0),
               child: content,
             ),
           ),
@@ -138,7 +171,7 @@ class ReaderFrame extends HookWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 読み上げの操作は本文ではないので、指の受け口の外に重ねる
+                  // 読み上げの操作は本文ではないので、指の受け口の外に置く
                   if (readAloudBar != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
@@ -147,7 +180,12 @@ class ReaderFrame extends HookWidget {
                         readAloudBarMargin,
                         readAloudBarGap,
                       ),
-                      child: _SideInsets(child: readAloudBar),
+                      child: _SideInsets(
+                        child: SizedBox(
+                          height: readAloudBarHeight,
+                          child: readAloudBar,
+                        ),
+                      ),
                     ),
                   Stack(
                     alignment: Alignment.bottomCenter,
@@ -157,7 +195,7 @@ class ReaderFrame extends HookWidget {
                       // 出てきたら、読み上げの操作を押し上げる
                       SizedBox(height: insets.reading.padding.bottom),
                       _Reveal(
-                        visible: controlsVisible,
+                        visible: pinned || controlsVisible,
                         from: _Edge.bottom,
                         child: _PositionBarOverlay(
                           // 端末のナビゲーションバーのすぐ上に置く
@@ -311,7 +349,18 @@ class _PositionBarOverlay extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsets.only(bottom: bottom),
-          child: _SideInsets(child: child),
+          child: _SideInsets(
+            // 地の色は画面の幅いっぱいに塗り、シークバーだけ幅を抑える
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: ReaderFrame.toolsMaxWidth,
+                ),
+                child: SizedBox(width: double.infinity, child: child),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -328,24 +377,38 @@ class _PositionBarOverlay extends StatelessWidget {
 /// 本文を動かさない）。
 class ReaderOverlap extends InheritedWidget {
   /// コンストラクタ。
-  const ReaderOverlap({required this.top, required super.child, super.key});
+  const ReaderOverlap({
+    required this.top,
+    required super.child,
+    this.bottom = 0,
+    super.key,
+  });
 
   /// 操作バーを出したとき、本文（[ReaderContentInsets] の内側）の上の端から
   /// 重なる高さ。
   final double top;
+
+  /// 読み上げ中の帯のために、本文の下に空ける高さ。
+  final double bottom;
+
+  /// 読み上げ中の帯のために、本文の下に空ける高さ。読書画面の枠の外では 0。
+  static double bottomOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReaderOverlap>()?.bottom ?? 0;
 
   /// 本文の上の端から、操作バーが重なる高さ。読書画面の枠の外では 0。
   static double topOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ReaderOverlap>()?.top ?? 0;
 
   @override
-  bool updateShouldNotify(ReaderOverlap oldWidget) => top != oldWidget.top;
+  bool updateShouldNotify(ReaderOverlap oldWidget) =>
+      top != oldWidget.top || bottom != oldWidget.bottom;
 }
 
 /// 本文を、端末の余白を避けた内側に収める。
 ///
 /// 枠が本文に見せる余白は、端末のバーが隠れているときのもの。端末のバーが
-/// 出入りしても変わらないので、本文は動かない。
+/// 出入りしても変わらないので、本文は動かない。読み上げ中は、帯に隠れない
+/// よう、下をそのぶん空ける。
 class ReaderContentInsets extends StatelessWidget {
   /// コンストラクタ。
   const ReaderContentInsets({required this.child, super.key});
@@ -354,7 +417,12 @@ class ReaderContentInsets extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => SafeArea(child: child);
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.only(bottom: ReaderOverlap.bottomOf(context)),
+      child: child,
+    ),
+  );
 }
 
 /// バーを、端末の左右の余白を避けた内側に収める。

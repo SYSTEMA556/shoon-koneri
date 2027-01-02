@@ -12,16 +12,22 @@ import 'package:novelty/local_library/ui/local_text_reader_page.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_start_button.dart';
 import 'package:novelty/utils/settings_provider.dart';
 import 'package:novelty/widgets/novel_content_view.dart';
 import 'package:tategaki/tategaki.dart';
 
 /// 表示の形を選べる設定。
 class _ReaderSettings extends Settings {
-  _ReaderSettings({required this.isVertical, required this.tapZones});
+  _ReaderSettings({
+    required this.isVertical,
+    required this.hasTapZones,
+    this.isReadAloudButtonAlwaysVisible = true,
+  });
 
   final bool isVertical;
-  final bool tapZones;
+  final bool hasTapZones;
+  final bool isReadAloudButtonAlwaysVisible;
 
   @override
   Future<AppSettings> build() async => AppSettings(
@@ -32,7 +38,8 @@ class _ReaderSettings extends Settings {
     isIncognito: false,
     isPageFlip: false,
     isRubyEnabled: false,
-    tapZoneEnabled: tapZones,
+    isReadAloudButtonAlwaysVisible: isReadAloudButtonAlwaysVisible,
+    tapZoneEnabled: hasTapZones,
   );
 }
 
@@ -107,7 +114,8 @@ void main() {
   Future<void> pumpReader(
     WidgetTester tester, {
     bool isVertical = false,
-    bool tapZones = false,
+    bool hasTapZones = false,
+    bool isReadAloudButtonAlwaysVisible = true,
   }) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -124,7 +132,11 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(
-            () => _ReaderSettings(isVertical: isVertical, tapZones: tapZones),
+            () => _ReaderSettings(
+              isVertical: isVertical,
+              hasTapZones: hasTapZones,
+              isReadAloudButtonAlwaysVisible: isReadAloudButtonAlwaysVisible,
+            ),
           ),
           localLibraryStoreProvider.overrideWith(
             (ref) async => _MemoryStore(),
@@ -166,6 +178,54 @@ void main() {
   // 操作バーが出ているか（出始め・消えかけの途中も、出ているに数える）
   bool controlsShown(WidgetTester tester) =>
       find.byType(AppBar).evaluate().isNotEmpty;
+
+  group('読み上げボタン', () {
+    testWidgets('押すとすぐ読み始め、本文の枠は動かない', (tester) async {
+      await pumpReader(tester, isVertical: true);
+      final before = tester.getRect(find.byType(TategakiText));
+      // 本文は、ボタンの上で終わっている
+      expect(
+        before.bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byType(ReadAloudStartButton)).top,
+        ),
+      );
+
+      await tester.tap(find.text('読み上げ'));
+      await tester.pumpAndSettle();
+
+      expect(readAloud.isPlaying, isTrue);
+      expect(engine.spoken, [sentences[0]]);
+      expect(find.byType(ReadAloudStartButton), findsNothing);
+      expect(tester.getRect(find.byType(TategakiText)), before);
+      await drain(tester);
+    });
+
+    testWidgets('長く押すと、どこから読むかを選べる', (tester) async {
+      await pumpReader(tester);
+      await tester.longPress(find.text('読み上げ'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('どこから読み上げますか？'), findsOneWidget);
+      expect(engine.spoken, isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('設定で消すと、ボタンの場所も取らない', (tester) async {
+      await pumpReader(
+        tester,
+        isVertical: true,
+        isReadAloudButtonAlwaysVisible: false,
+      );
+
+      expect(find.byType(ReadAloudStartButton), findsNothing);
+      expect(
+        tester.getRect(find.byType(TategakiText)).bottom,
+        greaterThan(750),
+      );
+      await drain(tester);
+    });
+  });
 
   group('横書き', () {
     // 横書きの第 [line] 行（0 から数える）の、3文字目の場所
@@ -213,7 +273,7 @@ void main() {
     });
 
     testWidgets('ページボタンの上の文でも、2回たたけばその文へ移る', (tester) async {
-      await pumpReader(tester, tapZones: true);
+      await pumpReader(tester, hasTapZones: true);
       await startAt(tester, 0);
       final position = onLine(tester, 2);
 

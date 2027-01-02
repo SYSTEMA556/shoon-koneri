@@ -110,6 +110,16 @@ void main() {
     });
   });
 
+  test('ナビゲーションバーを残すよう頼まれたら、状態バーだけを隠す', () {
+    final step = reduceSystemBars(
+      const SystemBarsShown(),
+      const SystemBarsHeld(keepsNavigation: true),
+    );
+
+    expect(step.state, isA<SystemBarsHidden>());
+    expect(step.request, SystemUiMode.manual);
+  });
+
   group('ReaderSystemBars', () {
     test('隠したい画面がある間だけ隠し、無くなったら出す', () {
       final bars = ReaderSystemBars();

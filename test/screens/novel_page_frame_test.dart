@@ -32,6 +32,7 @@ class _Settings extends Settings {
     isIncognito: false,
     isPageFlip: isPageFlip,
     isRubyEnabled: true,
+    isReadAloudButtonAlwaysVisible: false,
     tapZoneEnabled: true,
   );
 }

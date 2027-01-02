@@ -26,6 +26,7 @@ class VerticalSettings extends Settings {
     isIncognito: false,
     isPageFlip: false,
     isRubyEnabled: true,
+    isReadAloudButtonAlwaysVisible: false,
   );
 }
 
@@ -40,6 +41,7 @@ class HorizontalSettings extends Settings {
     isIncognito: false,
     isPageFlip: false,
     isRubyEnabled: true,
+    isReadAloudButtonAlwaysVisible: false,
   );
 }
 

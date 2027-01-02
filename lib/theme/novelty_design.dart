@@ -29,6 +29,19 @@ abstract final class NoveltySpace {
   static const double xl = 24;
 }
 
+/// 下から出す画面の余白。文字を打つときは、キーボードに隠れないよう、
+/// その高さだけ持ち上げる。
+EdgeInsets sheetPaddingAboveKeyboard(BuildContext context) =>
+    EdgeInsets.fromLTRB(
+      NoveltySpace.xl,
+      0,
+      NoveltySpace.xl,
+      NoveltySpace.xl + MediaQuery.viewInsetsOf(context).bottom,
+    );
+
+/// 画面の主なボタン（保存など）の、いちばん低い高さ。文字を大きくすれば伸びる。
+const double primaryButtonMinHeight = 56;
+
 /// 角の丸み。
 abstract final class NoveltyRadius {
   /// 札・小さなボタン。

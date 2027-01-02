@@ -27,6 +27,8 @@ void main() {
     WidgetTester tester, {
     int? highlightStart,
     bool followHighlight = true,
+    double width = 300,
+    double height = 200,
   }) => tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -35,14 +37,15 @@ void main() {
           child: DefaultTextStyle(
             style: style,
             child: SizedBox(
-              width: 300,
-              height: 200,
+              width: width,
+              height: height,
               child: TategakiTextPaged(
                 elements,
-                width: 300,
-                height: 200,
+                width: width,
+                height: height,
                 controller: controller,
                 followHighlight: followHighlight,
+                preservePositionOnResize: true,
                 onPageCountChanged: (count) => pageCount = count,
                 highlight: highlightStart == null
                     ? null
@@ -141,5 +144,63 @@ void main() {
 
   testWidgets('付いていかない設定なら、めくらない', (tester) async {
     expect(await pageAfter(tester, start: 432, followHighlight: false), 0);
+  });
+
+  testWidgets('高さが変わっても、開いていたページの読み始めを保つ', (tester) async {
+    await pumpPaged(tester);
+    await tester.pump();
+    controller.jumpToPage(2);
+    await tester.pump();
+
+    // 1列が 6 文字、1ページが 108 文字になる。432 番は 5 ページ目（4）
+    await pumpPaged(tester, height: 100);
+    await tester.pumpAndSettle();
+    expect(controller.page, 4);
+
+    await pumpPaged(tester);
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+  });
+
+  // 画面の大きさを変えても、開いていたページの最初の文字（432 番）が、
+  // 変えたあとに開いているページにあることを確かめる
+  Future<void> expectKeepsPlace(
+    WidgetTester tester, {
+    required double width,
+    required double height,
+    required int pageAfterResize,
+  }) async {
+    await pumpPaged(tester);
+    await tester.pump();
+    controller.jumpToPage(2);
+    await tester.pump();
+
+    await pumpPaged(tester, width: width, height: height);
+    await tester.pumpAndSettle();
+    expect(controller.page, pageAfterResize);
+
+    await pumpPaged(tester);
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+  }
+
+  testWidgets('幅が変わっても、開いていたページの読み始めを保つ', (tester) async {
+    // 1ページの列が半分の 9 列、108 文字になる。432 番は 5 ページ目（4）
+    await expectKeepsPlace(
+      tester,
+      width: 150,
+      height: 200,
+      pageAfterResize: 4,
+    );
+  });
+
+  testWidgets('画面を回して幅と高さが一緒に変わっても、読み始めを保つ', (tester) async {
+    // 1列が 18 文字、1ページが 8 列で 144 文字になる。432 番は 4 ページ目（3）
+    await expectKeepsPlace(
+      tester,
+      width: 140,
+      height: 300,
+      pageAfterResize: 3,
+    );
   });
 }

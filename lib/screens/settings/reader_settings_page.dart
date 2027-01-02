@@ -233,6 +233,16 @@ class _ReaderSettingsPageState extends ConsumerState<ReaderSettingsPage> {
             },
           ),
         SwitchListTile(
+          title: const Text('読み上げボタンをいつも見せる'),
+          subtitle: const Text('シークバーと戻るボタンも、画面の下に出したままにします'),
+          value: settings.isReadAloudButtonAlwaysVisible,
+          onChanged: (value) => unawaited(
+            ref
+                .read(settingsProvider.notifier)
+                .setReadAloudButtonAlwaysVisible(isVisible: value),
+          ),
+        ),
+        SwitchListTile(
           title: const Text('ルビを表示'),
           subtitle: const Text('オフにすると行間をより小さく設定できます'),
           value: settings.isRubyEnabled,

@@ -275,7 +275,7 @@ class NovelContentBody extends HookWidget {
                         elements,
                         width: constraints.maxWidth,
                         height: constraints.maxHeight,
-                        preservePositionOnResize: isWindows,
+                        preservePositionOnResize: true,
                         highlight: tategakiHighlight,
                         locator: tategakiLocator,
                         controller: nav.pageController,

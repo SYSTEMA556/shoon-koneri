@@ -19,6 +19,7 @@ import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/reading_dictionary_sheet.dart';
+import 'package:novelty/read_aloud/ui/reading_fix_sheet.dart';
 import 'package:novelty/read_aloud/ui/speed_picker.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
@@ -58,6 +59,46 @@ Future<void> showListeningSheet(
     ),
   );
 }
+
+/// 読む速さを選ぶシートを出す。
+Future<void> showSpeedSheet(BuildContext context, ReadAloudController c) =>
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: NoveltyStage.surface,
+    builder: (sheetContext) => SafeArea(
+      child: SingleChildScrollView(
+        padding: sheetPaddingAboveKeyboard(sheetContext),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '読む速さ',
+              style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: NoveltySpace.m),
+            SpeedPicker(
+              speed: c.speed,
+              onChanged: (speed) {
+                if (!c.isClosed) c.changeSpeed(speed);
+              },
+            ),
+            const SizedBox(height: NoveltySpace.s),
+            Text(
+              '次の文から変わります。この作品を読んでいる間だけの速さです。',
+              style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                color: NoveltyStage.textDim,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
 /// 色を決める文字列（本棚の表紙と同じ色にする）。
 String _colorSeedOf(ReadAloudController c) {
@@ -145,51 +186,6 @@ class _PlayerState extends State<_Player> {
     HapticFeedback.selectionClick().ignore();
     action();
   }
-
-  Future<void> _chooseSpeed(ReadAloudController c) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: NoveltyStage.surface,
-        builder: (sheetContext) => SafeArea(
-          child: SingleChildScrollView(
-            // 数字を打つキーボードに隠れないよう、その分だけ持ち上げる
-            padding: EdgeInsets.fromLTRB(
-              24,
-              0,
-              24,
-              24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '読む速さ',
-                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: NoveltySpace.m),
-                SpeedPicker(
-                  speed: c.speed,
-                  onChanged: (speed) {
-                    if (!c.isClosed) c.changeSpeed(speed);
-                  },
-                ),
-                const SizedBox(height: NoveltySpace.s),
-                Text(
-                  '次の文から変わります。この作品を読んでいる間だけの速さです。',
-                  style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                    color: NoveltyStage.textDim,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -427,9 +423,15 @@ class _PlayerState extends State<_Player> {
               icon: Icons.speed,
               label: readingSpeedLabel(c.speed),
               tooltip: '読む速さ',
-              onPressed: () => unawaited(_chooseSpeed(c)),
+              onPressed: () => unawaited(showSpeedSheet(context, c)),
             ),
             _SleepPill(controller: c),
+            _Pill(
+              icon: Icons.edit_outlined,
+              label: 'よみがなを修正',
+              tooltip: '今の文のよみがなを修正',
+              onPressed: () => unawaited(showReadingFixSheet(context, c)),
+            ),
             if (c.dictionaryScope case final scope?)
               _Pill(
                 icon: Icons.theater_comedy_outlined,
@@ -885,12 +887,7 @@ class _CastSheetState extends State<_CastSheet> {
         if (installed?.contains(v.model) ?? false) v.voice: v.name,
     };
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        NoveltySpace.xl,
-        0,
-        NoveltySpace.xl,
-        NoveltySpace.xl + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: sheetPaddingAboveKeyboard(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

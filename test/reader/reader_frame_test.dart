@@ -21,6 +21,7 @@ void main() {
     Size size = const Size(400, 800),
     bool controlsVisible = false,
     bool readAloud = false,
+    bool pinned = false,
     VoidCallback? onContentTap,
     VoidCallback? onPositionTap,
     // 出し入れの動きが終わるまで進めるか
@@ -58,6 +59,8 @@ void main() {
           readAloudBar: readAloud
               ? const SizedBox(key: readAloudKey, height: 56)
               : null,
+          readAloudBarHeight: 56,
+          pinnedPositionBarHeight: pinned ? 48 : null,
         ),
       ),
     );
@@ -110,6 +113,22 @@ void main() {
         tester.getRect(find.byKey(readAloudKey)),
         const Rect.fromLTRB(16, 800 - 8 - 56, 400 - 16, 800 - 8),
       );
+    });
+
+    testWidgets('読み上げ中は、本文を帯の上で終わらせ、終えたら元に戻す', (tester) async {
+      await pumpFrame(tester, readAloud: true);
+      expect(
+        contentRect(tester).bottom,
+        tester.getRect(find.byKey(readAloudKey)).top - 8,
+      );
+
+      // 操作バーを出しても、本文の枠は動かない
+      final reading = contentRect(tester);
+      await pumpFrame(tester, readAloud: true, controlsVisible: true);
+      expect(contentRect(tester), reading);
+
+      await pumpFrame(tester);
+      expect(contentRect(tester).bottom, 800);
     });
 
     testWidgets('読み上げの操作が無ければ、置かない', (tester) async {
@@ -421,6 +440,47 @@ void main() {
       expect(find.byKey(positionKey), findsNothing);
       expect(find.byType(AppBar), findsNothing);
     });
+  });
+
+  testWidgets('位置バーを出したままにすると、本文はその上で終わり、操作バーを出しても下は変わらない', (
+    tester,
+  ) async {
+    // 状態バーは隠れ、ナビゲーションバーは出ている
+    const reading = FakeViewPadding(bottom: 48);
+    await pumpFrame(tester, insets: reading, readAloud: true, pinned: true);
+
+    final content = contentRect(tester);
+    final position = tester.getRect(find.byKey(positionKey));
+    final readAloud = tester.getRect(find.byKey(readAloudKey));
+    expect(position, const Rect.fromLTRB(0, 704, 400, 752));
+    expect(readAloud.bottom, position.top - 8);
+    expect(content, Rect.fromLTRB(0, 0, 400, readAloud.top - 8));
+    expect(find.byType(AppBar), findsNothing);
+
+    await pumpFrame(
+      tester,
+      insets: reading,
+      readAloud: true,
+      pinned: true,
+      controlsVisible: true,
+    );
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(contentRect(tester), content);
+    expect(tester.getRect(find.byKey(positionKey)), position);
+    expect(tester.getRect(find.byKey(readAloudKey)), readAloud);
+  });
+
+  testWidgets('タブレットでは、位置バーを広げすぎず中央に置く', (tester) async {
+    await pumpFrame(
+      tester,
+      size: const Size(800, 1280),
+      controlsVisible: true,
+    );
+
+    final bar = tester.getRect(find.byKey(positionKey));
+    expect(bar.width, ReaderFrame.toolsMaxWidth);
+    expect(bar.center.dx, 400);
+    expect(bar.bottom, 1280);
   });
 
   group('画面の向き', () {
