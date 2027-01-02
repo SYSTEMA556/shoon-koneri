@@ -1,0 +1,44 @@
+# #42 の直しを確かめるための一時的な検査（確かめ終えたら枝ごと消す）
+name: check-pr42
+on:
+  push:
+    branches: [check/pr42-review]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - if: always()
+        run: flutter analyze
+      - if: always()
+        env:
+          NOVELTY_SCREENSHOTS: '1'
+        run: flutter test --update-goldens --plain-name "読み上げ" test/screenshots
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$(mktemp -d); cp test/screenshots/goldens/*.png "$out/"; cd "$out"
+          git init -q -b check/pr42-shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A; git commit -qm "一時的な画面の書き出し"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" check/pr42-shots
+      - if: always()
+        run: flutter test
+      - if: always()
+        working-directory: packages/tategaki
+        run: flutter test
+      - if: always()
+        run: python3 tool_check/mutate.py

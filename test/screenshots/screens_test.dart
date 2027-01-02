@@ -866,6 +866,53 @@ void main() {
     );
   });
 
+  // 始めるボタンが板へ開いていく途中（上から順に）
+  screen('読み上げ 96 広い画面の開く動き', (tester) async {
+    final controller = _listeningController();
+    addTearDown(controller.dispose);
+    await shoot(
+      tester,
+      '96_opening_tablet',
+      Scaffold(
+        backgroundColor: const Color(0xFFFBF4E6),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SizedBox(
+              height: 101,
+              child: ReadAloudStartButton(onPressed: () {}),
+            ),
+            for (final t in const [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 1.0])
+              ReadAloudBar(
+                controller: controller,
+                open: AlwaysStoppedAnimation(t),
+              ),
+          ],
+        ),
+      ),
+      logicalSize: const Size(800, 1000),
+    );
+  });
+
+  screen('読み上げ 97 足りない欄', (tester) async {
+    final controller = _listeningController();
+    addTearDown(controller.dispose);
+    await shoot(
+      tester,
+      '97_fix_error',
+      Scaffold(
+        body: Center(child: ReadAloudBar(controller: controller)),
+      ),
+      logicalSize: const Size(360, 780),
+      then: (t) async {
+        await t.tap(find.text('よみがなを修正'));
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+        await t.tap(find.text('保存して読み直す'));
+      },
+    );
+  });
+
   screen('小さな再生バー', (tester) async {
     final controller = _listeningController();
     addTearDown(controller.dispose);
