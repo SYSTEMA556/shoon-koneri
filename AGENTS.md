@@ -47,6 +47,19 @@ After that, you will be asked whether you want to commit.
 If approved, write a commit message in Japanese and commit.
 When interacting with the user, please provide final responses, implementation plans, and walkthroughs in Japanese to ensure clear communication.
 
+## コードの書き方（書音コネリ）
+
+コードを書く前と、PR に出す前に、必ず `docs/agents/code-style.md` を読む。特に守ること：
+
+- 1つの部品に役目は1つ。計算と判断は、画面の部品の外の関数に出す。
+- 状態は不変の値で持ち、書き換える所を1つにする。
+- 数字と式に、名前と根拠を付ける。
+- 真偽値は `is`・`has`・`can`・`should` で始める。
+- 失敗したら、使う人に理由を見せる。
+- テストは起きてほしいことを確かめ、わざと壊して落ちることも見て、何を壊したかを報告する。
+- レビューの指摘を直すときは、`docs/agents/review-log.md` も読み、決めたことを同じ PR で書き足す。
+- PR に出す前に、同じファイルの「PR に出す前の確認」に答え、「いいえ」があれば直すか、理由を PR に書く。
+
 ## ブランチと PR（書音コネリ）
 
 このリポジトリは Novelty のフォーク「書音コネリ」（`SYSTEMA556/shoon-koneri`）です。
