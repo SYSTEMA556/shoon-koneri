@@ -42,6 +42,7 @@ import 'package:novelty/read_aloud/speech_direction.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/listening_sheet.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_start_button.dart';
 import 'package:novelty/read_aloud/voice_cast.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_models.dart';

@@ -15,6 +15,7 @@ import 'package:novelty/read_aloud/pronunciation/reading_dictionary.dart';
 import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_bar_layout.dart';
 import 'package:novelty/reader/episode_slots.dart';
 import 'package:novelty/reader/reader_frame.dart';
 import 'package:novelty/reader/reader_navigation.dart';

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -7,6 +6,9 @@ import 'package:novelty/read_aloud/read_aloud_controller.dart';
 import 'package:novelty/read_aloud/reading_speed.dart';
 import 'package:novelty/read_aloud/speech_document.dart';
 import 'package:novelty/read_aloud/ui/listening_sheet.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_bar_layout.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_bar_motion.dart';
+import 'package:novelty/read_aloud/ui/read_aloud_start_button.dart';
 import 'package:novelty/read_aloud/ui/reading_fix_sheet.dart';
 import 'package:novelty/read_aloud/voicevox/voicevox_engine.dart';
 import 'package:novelty/reader/reader_frame.dart';
@@ -45,50 +47,6 @@ void applyReadAloudSettings(
       performance: settings?.ttsPerformance ?? 1,
       cacheMb: settings?.ttsCacheMb ?? 300,
     ),
-  );
-}
-
-const double _sentenceFontSize = 14;
-const double _sentenceLineHeight = 1.4;
-
-// 板の中の寸法。上から、進み具合の線・今の文・操作の列
-const double _progressHeight = 3;
-const double _sentenceTop = 7;
-const double _toolsHeight = 52;
-const double _toolsLeft = 8;
-const double _touchSize = 48;
-
-// 金の円盤（再生・一時停止）の大きさと、始めるボタンの中での左の余白
-const double _discSize = 44;
-const double _discInset = 6;
-
-/// 今の文（1行ぶん）の高さ。端末の文字の大きさに合わせる。
-double _sentenceHeight(BuildContext context) {
-  final size = MediaQuery.textScalerOf(context).scale(_sentenceFontSize);
-  return (size * _sentenceLineHeight).ceilToDouble() + 1;
-}
-
-/// 読み上げの板とボタンのために空ける高さ。
-///
-/// 読み上げていない間も同じ高さを空けておき、読み上げを始めても本文の枠が
-/// 動かないようにする（縦書きのページ送りでは、枠が変わると全ページを
-/// 分割し直すことになる）。
-double readAloudBandHeight(BuildContext context) =>
-    _progressHeight + _sentenceTop + _sentenceHeight(context) + _toolsHeight;
-
-bool _isWide(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide >= 600;
-
-double _startFontSize(BuildContext context) => _isWide(context) ? 22 : 18;
-
-/// 始めるボタンの大きさ。板が開くときの、最初の形にもなる。
-Size _startButtonSize(BuildContext context, double maxWidth) {
-  final wide = _isWide(context);
-  final text = MediaQuery.textScalerOf(context).scale(_startFontSize(context));
-  final needed = _discInset + _discSize + text * 4 + 40;
-  return Size(
-    math.min(maxWidth, math.max(wide ? 240 : 200, needed)),
-    wide ? 64 : 56,
   );
 }
 
@@ -193,87 +151,6 @@ class _ReadAloudDockState extends State<ReadAloudDock>
   }
 }
 
-/// 読み上げを始める大きなボタン（フォークで追加）。
-///
-/// 読み上げていない間、本文の下に置く。押すとすぐ読み始める。
-/// 絵だけの小さなボタンでは気づきにくいので、文字を付けて目立たせる。
-class ReadAloudStartButton extends StatelessWidget {
-  /// コンストラクタ。
-  const ReadAloudStartButton({
-    required this.onPressed,
-    this.onLongPress,
-    super.key,
-  });
-
-  /// 押したとき（今見えている所から読み始める）。
-  final VoidCallback onPressed;
-
-  /// 長く押したとき（どこから読むかを選ぶ）。
-  final VoidCallback? onLongPress;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: LayoutBuilder(
-      builder: (context, box) => FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: NoveltyStage.surface,
-          foregroundColor: NoveltyStage.accent,
-          fixedSize: _startButtonSize(context, box.maxWidth),
-          padding: EdgeInsets.zero,
-          elevation: 4,
-          shadowColor: Colors.black54,
-          shape: const StadiumBorder(),
-        ),
-        onPressed: onPressed,
-        onLongPress: onLongPress,
-        child: const Row(
-          children: [
-            SizedBox(width: _discInset),
-            SizedBox.square(
-              dimension: _discSize,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: NoveltyStage.accent,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  size: 28,
-                  color: NoveltyStage.onAccent,
-                ),
-              ),
-            ),
-            Expanded(child: _StartLabel()),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// 始めるボタンの文字。板が開くときは、薄れて消える。
-class _StartLabel extends StatelessWidget {
-  const _StartLabel();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(NoveltySpace.s, 0, NoveltySpace.l, 0),
-    child: Center(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          '読み上げ',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontSize: _startFontSize(context),
-            fontWeight: FontWeight.w700,
-            color: NoveltyStage.accent,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// 読み上げ中に画面の下に出す板（フォークで追加）。
 ///
 /// 今読んでいる文と、一時停止・速さ・よみがなを修正・30秒戻す・終えるを、
@@ -314,7 +191,7 @@ class ReadAloudBar extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, box) {
               final full = box.biggest;
-              final small = _startButtonSize(context, full.width);
+              final small = readAloudStartButtonSize(context, full.width);
               return AnimatedBuilder(
                 animation: open,
                 // 中身はいつも開ききった大きさで並べ、窓の形だけを広げる
@@ -382,31 +259,31 @@ class _BarContent extends StatelessWidget {
     final startLeft = (full.width - small.width) / 2;
     // 円盤の真ん中。始めるボタンの中の場所と、板の中の場所
     final discFrom = Offset(
-      startLeft + _discInset + _discSize / 2,
+      startLeft + readAloudDiscInset + readAloudDiscSize / 2,
       full.height / 2,
     );
     final discTo = Offset(
-      _toolsLeft + _touchSize / 2,
-      full.height - _toolsHeight / 2,
+      readAloudToolsLeft + readAloudTouchSize / 2,
+      full.height - readAloudToolsHeight / 2,
     );
     return Stack(
       fit: StackFit.expand,
       children: [
         ExcludeSemantics(
           child: CustomPaint(
-            painter: _RipplePainter(open: open, center: discFrom),
+            painter: ReadAloudRipplePainter(open: open, center: discFrom),
           ),
         ),
         // 始めるボタンの文字は、開き始めてすぐ薄れる
         Positioned(
-          left: startLeft + _discInset + _discSize,
-          width: small.width - _discInset - _discSize,
+          left: startLeft + readAloudDiscInset + readAloudDiscSize,
+          width: small.width - readAloudDiscInset - readAloudDiscSize,
           top: 0,
           bottom: 0,
           child: AnimatedBuilder(
             animation: open,
             child: const ExcludeSemantics(
-              child: IgnorePointer(child: _StartLabel()),
+              child: IgnorePointer(child: ReadAloudStartLabel()),
             ),
             builder: (context, child) {
               final gone = const Interval(0, 0.28).transform(open.value);
@@ -430,7 +307,7 @@ class _BarContent extends StatelessWidget {
                 ).transform(open.value);
                 return LinearProgressIndicator(
                   value: position * drawn,
-                  minHeight: _progressHeight,
+                  minHeight: readAloudProgressHeight,
                   color: NoveltyStage.accent,
                   backgroundColor: NoveltyStage.surfaceHigh.withValues(
                     alpha: drawn,
@@ -445,11 +322,11 @@ class _BarContent extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
                     NoveltySpace.l,
-                    _sentenceTop,
+                    readAloudSentenceTop,
                     NoveltySpace.l,
                     0,
                   ),
-                  child: _Arrive(
+                  child: ReadAloudArrival(
                     open: open,
                     from: 0.4,
                     child: _NowReading(controller: c),
@@ -458,12 +335,12 @@ class _BarContent extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: _toolsHeight,
+              height: readAloudToolsHeight,
               child: Padding(
-                padding: const EdgeInsets.only(left: _toolsLeft, right: 4),
+                padding: const EdgeInsets.only(left: readAloudToolsLeft, right: 4),
                 child: Row(
                   children: [
-                    _RollingDisc(
+                    ReadAloudRollingDisc(
                       open: open,
                       travel: discFrom - discTo,
                       child: _PlayButton(controller: c),
@@ -471,7 +348,7 @@ class _BarContent extends StatelessWidget {
                     const SizedBox(width: NoveltySpace.xs),
                     Expanded(
                       flex: 4,
-                      child: _Arrive(
+                      child: ReadAloudArrival(
                         open: open,
                         from: 0.48,
                         child: _SpeedButton(controller: c),
@@ -480,13 +357,13 @@ class _BarContent extends StatelessWidget {
                     const SizedBox(width: NoveltySpace.s),
                     Expanded(
                       flex: 9,
-                      child: _Arrive(
+                      child: ReadAloudArrival(
                         open: open,
                         from: 0.55,
                         child: _FixReadingButton(controller: c),
                       ),
                     ),
-                    _Arrive(
+                    ReadAloudArrival(
                       open: open,
                       from: 0.62,
                       child: IconButton(
@@ -496,7 +373,7 @@ class _BarContent extends StatelessWidget {
                         onPressed: () => unawaited(c.seekBySeconds(-30)),
                       ),
                     ),
-                    _Arrive(
+                    ReadAloudArrival(
                       open: open,
                       from: 0.68,
                       child: IconButton(
@@ -527,14 +404,14 @@ class _PlayButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     return SizedBox.square(
-      dimension: _touchSize,
+      dimension: readAloudTouchSize,
       child: IconButton.filled(
         iconSize: 26,
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
           backgroundColor: NoveltyStage.accent,
           foregroundColor: NoveltyStage.onAccent,
-          fixedSize: const Size.square(_discSize),
+          fixedSize: const Size.square(readAloudDiscSize),
         ),
         icon: PlayPauseIcon(playing: c.isPlaying),
         tooltip: c.isPlaying ? '一時停止' : '再開',
@@ -606,98 +483,6 @@ class _FixReadingButton extends StatelessWidget {
   );
 }
 
-/// 板が開くとき、[from] から順に、下から弾んで浮かび上がる部品。
-class _Arrive extends StatelessWidget {
-  const _Arrive({required this.open, required this.from, required this.child});
-
-  final Animation<double> open;
-
-  /// 浮かび上がり始める、開き具合。
-  final double from;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: open,
-    child: child,
-    builder: (context, child) {
-      final t = Interval(from, from + 0.32).transform(open.value);
-      final spring = Curves.easeOutBack.transform(t);
-      return Opacity(
-        opacity: Curves.easeOut.transform(t),
-        child: Transform.translate(
-          offset: Offset(0, 14 * (1 - spring)),
-          child: Transform.scale(scale: 0.8 + 0.2 * spring, child: child),
-        ),
-      );
-    },
-  );
-}
-
-/// 始めるボタンの中の場所から、板の左端へ、硬貨のように転がる円盤。
-class _RollingDisc extends StatelessWidget {
-  const _RollingDisc({
-    required this.open,
-    required this.travel,
-    required this.child,
-  });
-
-  final Animation<double> open;
-
-  /// 転がり始める場所（落ち着く場所からの隔たり）。
-  final Offset travel;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: open,
-    child: child,
-    builder: (context, child) {
-      final left =
-          1 -
-          const Interval(
-            0.04,
-            0.66,
-            curve: Curves.easeInOutCubic,
-          ).transform(open.value);
-      return Transform.translate(
-        offset: travel * left,
-        child: Transform.rotate(angle: 2 * math.pi * left, child: child),
-      );
-    },
-  );
-}
-
-/// 円盤のあった所から広がって消える、金の波紋。
-class _RipplePainter extends CustomPainter {
-  _RipplePainter({required this.open, required this.center})
-    : super(repaint: open);
-
-  final Animation<double> open;
-  final Offset center;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // 2つの輪を、少しずらして広げる
-    for (final (from, strength) in const [(0.0, 0.34), (0.16, 0.22)]) {
-      final t = Interval(from, from + 0.7).transform(open.value);
-      if (t == 0 || t == 1) continue;
-      canvas.drawCircle(
-        center,
-        _discSize / 2 + size.width * 0.8 * Curves.easeOut.transform(t),
-        Paint()
-          ..color = NoveltyStage.accent.withValues(alpha: strength * (1 - t))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4 + 22 * t,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RipplePainter oldDelegate) =>
-      open != oldDelegate.open || center != oldDelegate.center;
-}
-
 /// 今読んでいる文（いつも1行ぶんの高さを取る。全文は本文の色で分かる）。
 class _NowReading extends StatelessWidget {
   const _NowReading({required this.controller});
@@ -708,7 +493,7 @@ class _NowReading extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = controller.currentSegment?.text.trim() ?? '';
     return SizedBox(
-      height: _sentenceHeight(context),
+      height: readAloudSentenceHeight(context),
       child: Align(
         alignment: Alignment.centerLeft,
         // VOICEVOX が使えず端末の声で読んでいるときは知らせる
@@ -719,13 +504,13 @@ class _NowReading extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             strutStyle: const StrutStyle(
-              fontSize: _sentenceFontSize,
-              height: _sentenceLineHeight,
+              fontSize: readAloudSentenceFontSize,
+              height: readAloudSentenceLineHeight,
               forceStrutHeight: true,
             ),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontSize: _sentenceFontSize,
-              height: _sentenceLineHeight,
+              fontSize: readAloudSentenceFontSize,
+              height: readAloudSentenceLineHeight,
               color: error == null
                   ? NoveltyStage.text
                   : Theme.of(context).colorScheme.error,
