@@ -56,6 +56,8 @@ When interacting with the user, please provide final responses, implementation p
 - 数字と式に、名前と根拠を付ける。
 - 真偽値は `is`・`has`・`can`・`should` で始める。
 - 失敗したら、使う人に理由を見せる。
+- テストは起きてほしいことを確かめ、わざと壊して落ちることも見て、何を壊したかを報告する。
+- レビューの指摘を直すときは、`docs/agents/review-log.md` も読み、決めたことを同じ PR で書き足す。
 - PR に出す前に、同じファイルの「PR に出す前の確認」に答え、「いいえ」があれば直すか、理由を PR に書く。
 
 ## ブランチと PR（書音コネリ）
