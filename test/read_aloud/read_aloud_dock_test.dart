@@ -10,6 +10,7 @@ import 'package:novelty/read_aloud/ui/read_aloud_bar.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar_layout.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_start_button.dart';
 import 'package:novelty/reader/reader_frame.dart';
+import 'package:novelty/widgets/motion.dart';
 
 class _Silent implements SpeechEngine {
   @override
@@ -106,7 +107,6 @@ void main() {
     expect(find.byType(ReadAloudStartButton), findsNothing);
     expect(find.text('よみがなを修正').hitTestable(), findsOneWidget);
     expect(find.textContaining('倍').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('終えると、板が縮んで始めるボタンに戻る', (tester) async {
@@ -125,29 +125,82 @@ void main() {
     expect(find.byType(ReadAloudStartButton), findsOneWidget);
   });
 
+  /// 開ききった板そのもの（中のボタンではなく、いちばん外の面）。
+  Finder findPanel() => find
+      .descendant(
+        of: find.byType(ReadAloudBar),
+        matching: find.byType(Material),
+      )
+      .first;
+
   testWidgets('タブレットでは、板を広げすぎず中央に置く', (tester) async {
     await pumpDock(tester, size: const Size(800, 1280));
     await tester.tap(find.text('読み上げ'));
     await tester.pumpAndSettle();
 
-    final panel = tester.getRect(
-      find
-          .descendant(
-            of: find.byType(ReadAloudBar),
-            matching: find.byType(Material),
-          )
-          .first,
-    );
+    final panel = tester.getRect(findPanel());
     expect(panel.width, ReaderFrame.toolsMaxWidth);
     expect(panel.center.dx, 400);
   });
 
-  testWidgets('一度も読み上げずに画面を閉じても、例外を出さない', (tester) async {
+  testWidgets('円盤の大きさは、ボタンが板に開いても変わらない', (tester) async {
     await pumpDock(tester);
+    final discInButton = tester.getSize(
+      find.descendant(
+        of: find.byType(ReadAloudStartButton),
+        matching: find.byType(DecoratedBox),
+      ),
+    );
+
+    await tester.tap(find.text('読み上げ'));
+    await tester.pumpAndSettle();
+    final discInPanel = tester.getSize(
+      find
+          .descendant(
+            of: find.ancestor(
+              of: find.byType(PlayPauseIcon),
+              matching: find.byType(IconButton),
+            ),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(discInPanel, discInButton);
+  });
+
+  testWidgets('広い画面では、開いた板の再生ボタンも大きくする', (tester) async {
+    Future<double> playButtonSizeOn(Size size) async {
+      await pumpDock(tester, size: size);
+      await tester.tap(find.text('読み上げ'));
+      await tester.pumpAndSettle();
+      final button = find.ancestor(
+        of: find.byType(PlayPauseIcon),
+        matching: find.byType(IconButton),
+      );
+      final side = tester.getSize(button).shortestSide;
+      await controller.stop();
+      await tester.pumpAndSettle();
+      return side;
+    }
+
+    final onPhone = await playButtonSizeOn(const Size(400, 800));
+    final onTablet = await playButtonSizeOn(const Size(800, 1280));
+    expect(onPhone, greaterThanOrEqualTo(48));
+    expect(onTablet, greaterThan(onPhone));
+  });
+
+  testWidgets('一度も読み上げずに閉じても、開き直せば読み上げを始められる', (tester) async {
+    await pumpDock(tester);
+    expect(find.byType(ReadAloudStartButton), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    expect(find.byType(ReadAloudStartButton), findsNothing);
 
-    expect(tester.takeException(), isNull);
+    await pumpDock(tester);
+    await tester.tap(find.text('読み上げ'));
+    await tester.pumpAndSettle();
+    expect(controller.isActive, isTrue);
+    expect(find.text('よみがなを修正').hitTestable(), findsOneWidget);
   });
 
   testWidgets('アニメーションを減らす設定なら、動かさずに切り替える', (tester) async {
@@ -162,13 +215,31 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('狭い画面で文字を大きくしても、開く途中も含めてはみ出さない', (tester) async {
-    await pumpDock(tester, size: const Size(320, 480), textScale: 2);
-    await tester.tap(find.text('読み上げ'));
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(tester.takeException(), isNull);
-    }
-    expect(find.text('よみがなを修正').hitTestable(), findsOneWidget);
-  });
+  for (final size in const [Size(320, 480), Size(800, 1280)]) {
+    testWidgets('幅${size.width.toInt()}で文字を2倍にしても、操作が板の内側に収まる', (
+      tester,
+    ) async {
+      await pumpDock(tester, size: size, textScale: 2);
+      await tester.tap(find.text('読み上げ'));
+      // はみ出しは、開く途中でも Flutter が例外にしてテストを落とす
+      await tester.pumpAndSettle();
+
+      final panel = tester.getRect(findPanel());
+      expect(panel.left, greaterThanOrEqualTo(0));
+      expect(panel.right, lessThanOrEqualTo(size.width));
+      final tools = [
+        find.byType(PlayPauseIcon),
+        find.textContaining('倍'),
+        find.text('よみがなを修正'),
+        find.byTooltip('約30秒戻る'),
+        find.byTooltip('読み上げを終える'),
+      ];
+      for (final tool in tools) {
+        expect(tool.hitTestable(), findsOneWidget);
+        final rect = tester.getRect(tool);
+        expect(panel.contains(rect.topLeft), isTrue, reason: '$tool');
+        expect(panel.contains(rect.bottomRight), isTrue, reason: '$tool');
+      }
+    });
+  }
 }

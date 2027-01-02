@@ -1,3 +1,6 @@
+/// 読み上げを始めるボタン。
+library;
+
 import 'package:flutter/material.dart';
 import 'package:novelty/read_aloud/ui/read_aloud_bar_layout.dart';
 import 'package:novelty/theme/novelty_design.dart';
@@ -21,43 +24,49 @@ class ReadAloudStartButton extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: LayoutBuilder(
-      builder: (context, box) => FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: NoveltyStage.surface,
-          foregroundColor: NoveltyStage.accent,
-          fixedSize: readAloudStartButtonSize(context, box.maxWidth),
-          padding: EdgeInsets.zero,
-          elevation: 4,
-          shadowColor: Colors.black54,
-          shape: const StadiumBorder(),
-        ),
-        onPressed: onPressed,
-        onLongPress: onLongPress,
-        child: const Row(
-          children: [
-            SizedBox(width: readAloudDiscInset),
-            SizedBox.square(
-              dimension: readAloudDiscSize,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: NoveltyStage.accent,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  size: 28,
-                  color: NoveltyStage.onAccent,
+  Widget build(BuildContext context) {
+    final sizes = ReadAloudBarSizes.of(context);
+    return Center(
+      child: LayoutBuilder(
+        builder: (context, box) => FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: NoveltyStage.surface,
+            foregroundColor: NoveltyStage.accent,
+            fixedSize: sizes.startButtonSize(
+              textScaler: MediaQuery.textScalerOf(context),
+              maxWidth: box.maxWidth,
+            ),
+            padding: EdgeInsets.zero,
+            elevation: 4,
+            shadowColor: Colors.black54,
+            shape: const StadiumBorder(),
+          ),
+          onPressed: onPressed,
+          onLongPress: onLongPress,
+          child: Row(
+            children: [
+              SizedBox(width: sizes.discInset),
+              SizedBox.square(
+                dimension: sizes.discSize,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: NoveltyStage.accent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    size: sizes.playIconSize,
+                    color: NoveltyStage.onAccent,
+                  ),
                 ),
               ),
-            ),
-            Expanded(child: ReadAloudStartLabel()),
-          ],
+              const Expanded(child: ReadAloudStartLabel()),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 始めるボタンの文字。板が開くときは、薄れて消える。
@@ -67,14 +76,14 @@ class ReadAloudStartLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(NoveltySpace.s, 0, NoveltySpace.l, 0),
+    padding: readAloudStartTextPadding,
     child: Center(
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
-          '読み上げ',
+          readAloudStartText,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontSize: readAloudStartFontSize(context),
+            fontSize: ReadAloudBarSizes.of(context).startFontSize,
             fontWeight: FontWeight.w700,
             color: NoveltyStage.accent,
           ),
